@@ -21,12 +21,12 @@ jobs:
 
       - name: Install git-subtree
         run: |
-          sudo apt-get update
-          sudo apt-get install -y git-subtree
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/git/git/v2.56.1/contrib/subtree/git-subtree.sh -o /tmp/git-subtree
+          sudo install -m 0755 /tmp/git-subtree /usr/local/bin/git-subtree
+          git subtree -h >/dev/null 2>&1 || test "$?" -eq 129
 
       - name: Import upstream FreeBSD source
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
