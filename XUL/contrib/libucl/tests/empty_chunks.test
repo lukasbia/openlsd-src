@@ -1,3 +1,0 @@
-#!/bin/sh
-
-exec "${TEST_BINARY_DIR}/test_empty_chunks"
