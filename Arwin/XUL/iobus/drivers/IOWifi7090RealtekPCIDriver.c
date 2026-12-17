@@ -27,7 +27,7 @@ iowifi7090_realtek_pci_probe(const struct IOWifi7090Device *device)
 	device_t dev;
 
 	if (device == NULL ||
-	    device->transport != IOWIFI7090_TRANSPORT_PCIE ||
+	    device->transport != IOWIFI7090_TRANSPORT_PCI ||
 	    device->vendor_id != 0x10ec || device->bus_device == NULL)
 		return (ENXIO);
 
