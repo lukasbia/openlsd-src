@@ -52,7 +52,7 @@ descending order: be, ax-6E, ax, then ac/legacy.
 
 `wss/` parses the scan layer's normalized security advertisement and
 recognizes WPA3, WPA2, legacy WPA, and WEP. WPA3 requires RSN, PMF capability,
-PMF required, and SAE or OWE. WPA2 requires RSN with PSK or 802.1X. Legacy WPA,
+PMF required, and SAE or the WPA3-Enterprise AKM. WPA2 requires RSN with PSK or 802.1X. Legacy WPA,
 WEP, and open networks are marked insecure; WPA2 is the minimum acceptable
 level. Unknown or malformed advertisements return `ENOTSUP` rather than
 being mislabeled as secure.

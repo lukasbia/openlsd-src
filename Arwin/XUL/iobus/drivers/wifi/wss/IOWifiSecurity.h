@@ -39,7 +39,7 @@ struct IOWifiSecurityAdvertisement {
 	bool rsn_psk;
 	bool rsn_8021x;
 	bool sae;
-	bool owe;
+	bool wpa3_8021x;
 	bool pmf_capable;
 	bool pmf_required;
 };
