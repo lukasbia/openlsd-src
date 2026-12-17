@@ -129,7 +129,8 @@ struct cdevsw pcicdev = {
 	.d_ioctl =	pci_ioctl,
 	.d_name =	"pci",
 };
-  struct pci_user_bar_lease {
+
+struct pci_user_bar_lease {
 	TAILQ_ENTRY(pci_user_bar_lease) link;
 	uint64_t id;
 	device_t dev;
@@ -175,7 +176,7 @@ pci_user_file_dtor(void *arg)
 		file->lease_count--;
 		if (pci_user_release_bar_lease(lease) != 0) {
 			device_printf(lease->dev,
-			    "failed to release user PCI BAR lease; device pinned\\n");
+			    "failed to release user PCI BAR lease; device pinned\n");
 			/* Keep the NewBus busy reference if release failed. */
 			free(lease, M_DEVBUF);
 		}
@@ -327,7 +328,6 @@ pci_user_access_bar(struct pci_user_file *file,
 	}
 	return (0);
 }
-
 
 static int
 pci_open(struct cdev *dev, int oflags, int devtype, struct thread *td)
@@ -1623,8 +1623,6 @@ getconfexit:
 		/* BAR access must be scoped to an explicit per-open lease. */
 		error = ENOTSUP;
 		break;
-
-	/* Legacy raw BAR ioctls intentionally disabled below. */
 
 	default:
 		error = ENOTTY;
