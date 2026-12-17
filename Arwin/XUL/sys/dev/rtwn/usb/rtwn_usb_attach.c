@@ -504,14 +504,11 @@ rtwn_usb_iowifi_detach(device_t dev)
 int
 rtwn_usb_iowifi_suspend(device_t dev)
 {
-	struct rtwn_usb_softc *uc = device_get_softc(dev);
-
 	return (rtwn_usb_suspend(dev));
 }
 
 int
 rtwn_usb_iowifi_resume(device_t dev)
 {
-	struct rtwn_usb_softc *uc = device_get_softc(dev);
-
-	return (rtwn_usb_resume(dev));}
+	return (rtwn_usb_resume(dev));
+}
