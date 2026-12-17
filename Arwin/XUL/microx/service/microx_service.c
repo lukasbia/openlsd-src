@@ -203,6 +203,29 @@ wait_fd(int fd, short events, int timeout_ms)
 }
 
 static int
+remaining_timeout(const struct timespec *start, int timeout_ms, int *remaining)
+{
+    struct timespec now;
+    int64_t elapsed_ns, elapsed_ms;
+
+    if (timeout_ms == 0) {
+        *remaining = 0;
+        return 0;
+    }
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+        return -1;
+    elapsed_ns = (int64_t)(now.tv_sec - start->tv_sec) * 1000000000LL +
+        (int64_t)(now.tv_nsec - start->tv_nsec);
+    elapsed_ms = (elapsed_ns + 999999LL) / 1000000LL;
+    if (elapsed_ms >= timeout_ms) {
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    *remaining = timeout_ms - (int)elapsed_ms;
+    return 0;
+}
+
+static int
 send_packet(int fd, uint16_t type, uint32_t endpoint, uint64_t id,
     int32_t status, const void *payload, size_t size, int timeout_ms)
 {
@@ -468,14 +491,17 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
 {
     static uint64_t next_id = 1;
     struct sockaddr_un sun;
+    struct timespec start;
     socklen_t len;
     uint64_t id;
-    int fd, saved, flags, rc;
+    int fd, saved, flags, rc, remaining;
     int32_t status = 0;
     if (request_size > MICROX_IPC_MAX_PAYLOAD) { errno = EMSGSIZE; return -1; }
     if (endpoint == 0 || (request_size && request == NULL) || reply_size == NULL ||
         timeout_ms < 0) { errno = EINVAL; return -1; }
     if (make_address(path, &sun, &len) < 0) return -1;
+    if (clock_gettime(CLOCK_MONOTONIC, &start) < 0)
+        return -1;
     fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (fd < 0) return -1;
     if (set_cloexec(fd) < 0 || set_nosigpipe(fd) < 0) {
@@ -486,7 +512,9 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
         goto fail;
     rc = connect(fd, (struct sockaddr *)&sun, len);
     if (rc < 0 && (errno == EINPROGRESS || errno == EAGAIN)) {
-        if (wait_fd(fd, POLLOUT, timeout_ms) < 0) goto fail;
+        if (remaining_timeout(&start, timeout_ms, &remaining) < 0 ||
+            wait_fd(fd, POLLOUT, remaining) < 0)
+            goto fail;
         { int error = 0; socklen_t elen = sizeof(error);
           if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &elen) < 0) goto fail;
           if (error) { errno = error; goto fail; } }
@@ -495,8 +523,14 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
         goto fail;
     id = __sync_fetch_and_add(&next_id, 1);
     if (id == 0) id = __sync_fetch_and_add(&next_id, 1);
-    if (send_packet(fd, MICROX_IPC_F_REQUEST, endpoint, id, 0, request, request_size, timeout_ms) < 0) goto fail;
-    rc = recv_packet(fd, 0, endpoint, id, reply, reply_size, timeout_ms, &status);
+    if (remaining_timeout(&start, timeout_ms, &remaining) < 0 ||
+        send_packet(fd, MICROX_IPC_F_REQUEST, endpoint, id, 0, request,
+        request_size, remaining) < 0)
+        goto fail;
+    if (remaining_timeout(&start, timeout_ms, &remaining) < 0)
+        goto fail;
+    rc = recv_packet(fd, 0, endpoint, id, reply, reply_size, remaining,
+        &status);
     if (rc < 0) goto fail;
     close(fd);
     if (status != 0) { errno = status > 0 ? status : EIO; return -1; }
