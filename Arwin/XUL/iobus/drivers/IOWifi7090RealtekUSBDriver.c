@@ -27,7 +27,7 @@ iowifi7090_realtek_usb_probe(const struct IOWifi7090Device *device)
 
 	if (device == NULL ||
 	    device->transport != IOWIFI7090_TRANSPORT_USB ||
-	    device->vendor_id != 0x0bda || device->bus_device == NULL)
+	    device->bus_device == NULL)
 		return (ENXIO);
 
 	dev = (device_t)device->bus_device;
