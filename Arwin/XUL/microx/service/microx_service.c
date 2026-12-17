@@ -30,6 +30,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#endif
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -343,6 +346,28 @@ fail:
 }
 
 struct child_state { pid_t pid; pid_t pgid; unsigned restarts; struct timespec next_start; };
+
+static void
+close_inherited_fds(void)
+{
+#if defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || \
+    defined(__NetBSD__) || defined(__APPLE__)
+    closefrom(3);
+    return;
+#elif defined(__linux__) && defined(SYS_close_range)
+    if (syscall(SYS_close_range, 3U, ~0U, 0U) == 0)
+        return;
+#endif
+    {
+        long maxfd = sysconf(_SC_OPEN_MAX);
+        long fd;
+        if (maxfd < 0 || maxfd > 1048576)
+            maxfd = 1048576;
+        for (fd = 3; fd < maxfd; fd++)
+            (void)close((int)fd);
+    }
+}
+
 static int
 start_child(const struct microx_service_spec *spec, struct child_state *state)
 {
@@ -352,6 +377,7 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
         char *const fallback[] = { (char *)spec->program, NULL };
         if (setpgid(0, 0) < 0)
             _exit(126);
+        close_inherited_fds();
         if (spec->drop_privileges) {
             gid_t groups[1];
             groups[0] = spec->run_gid;
