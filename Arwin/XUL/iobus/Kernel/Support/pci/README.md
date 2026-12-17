@@ -70,6 +70,9 @@ leases using NewBus resource allocation:
 - `PCIOCUSERBARIO` provides aligned, bounds-checked 1-, 2-, 4-, and 8-byte
   register accesses. Writes require a lease created with
   `PCI_USER_LEASE_WRITE`; 8-byte I/O-port accesses are rejected.
+- During a lease, bus mastering is disabled, INTx is masked, MSI is disabled,
+  and MSI-X is disabled and function-masked. The service cannot re-enable
+  these through PCI config writes because those require `PRIV_DRIVER`.
 - `PCIOCUSERUNLEASE` releases one lease. Closing the descriptor releases all
   remaining leases. A descriptor may own at most 32 leases.
 - Raw BAR mapping (`PCIOCBARMMAP`) and unleased BAR I/O (`PCIOCBARIO`) are
