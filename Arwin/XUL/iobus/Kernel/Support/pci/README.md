@@ -54,9 +54,10 @@ through the following OpenLSD ioctls:
   interrupts through configuration space.
 - `PCIOCUSERUNLEASE` releases one lease. Closing the final descriptor
   reference releases all remaining leases. A file is limited to 32 leases.
-- If FLR fails during release, the kernel deliberately keeps the device and
-  BAR pinned rather than handing potentially dirty hardware state to a kernel
-  driver.
+- If reset, quiescing, or rollback fails during lease setup or release,
+  the kernel keeps the device busy and retains a quarantine record. If a BAR
+  resource was allocated, its resource handle is retained as well; it is not
+  returned to NewBus while hardware state is uncertain.
 - Raw BAR mapping (`PCIOCBARMMAP`) and unleased BAR I/O (`PCIOCBARIO`) are
   disabled.
 
