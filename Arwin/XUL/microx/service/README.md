@@ -41,7 +41,9 @@ driver. The quarantine is intentionally fail-closed and currently requires
 reboot for recovery.
 
 Enable leases explicitly as administrator with
-`sysctl hw.pci.user_lease_enable=1`. They are disabled by default.
+`sysctl hw.pci.user_lease_enable=1`. They are disabled by default. Setting
+the sysctl back to `0` blocks new bindings, leases, and BAR I/O while leaving
+unlease and close-time cleanup available.
 
 Use `iobus_pci_driver_exec` to launch each isolated driver. Configure the
 supervisor entry with UID/GID `- -` so it starts the launcher as root. The
