@@ -7,6 +7,9 @@
 include GENERIC
 ident OPENLSD
 
+# Keep USB HID mouse support alongside the keyboard drivers in GENERIC.
+device ums
+
 # Storage controllers and peripherals
 nodevice ahci scbus da cd pass nvme nvd umass
 nodevice mmc mmcsd
