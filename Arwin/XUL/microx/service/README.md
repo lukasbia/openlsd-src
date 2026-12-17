@@ -29,7 +29,8 @@ terminated.
 
 The FreeBSD kernel provides per-open BAR leases. Only PCIe functions with
 supported Function Level Reset (FLR) can be leased. The kernel resets a
-function before granting and releasing the BAR, disables bus mastering, masks
+function before its first BAR lease and after its final BAR lease, disables
+bus mastering, masks
 INTx/MSI/MSI-X, verifies those controls by reading PCI configuration space
 back, and pins the NewBus device while the lease is active. A failed
 configuration read-back or reset aborts the handoff. If reset or resource
