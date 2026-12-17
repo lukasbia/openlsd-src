@@ -80,7 +80,6 @@ allowlist to `PCIOCGETCONF`, `PCIOCREAD`, `PCIOCUSERLEASE`,
 clears the inherited environment and supplementary groups, drops GID/UID,
 and then execs the driver with only `IOBUS_PCI_FD=3` added back. Raw PCI config
 writes and legacy BAR mapping ioctls are not delegated to the driver process.
-The driver receives `IOBUS_PCI_FD=3`.
 
 The user-space library `IOBusPCIResourceClient.h/.c` provides
 `IOBusPCIResourceEnumerate()`, `IOBusPCIResourceReadConfig()`, and
