@@ -7,16 +7,23 @@
 
 # Optional FreeBSD isolated PCI driver. Enable leases explicitly as
 # administrator: sysctl hw.pci.user_lease_enable=1. The supervisor remains
-# root for the launcher; the launcher opens /dev/pci, passes it as FD 3, drops
-# to a dedicated non-root UID/GID, and execs the driver. Use a unique UID/GID
-# for each driver service and a private socket directory owned by that user.
+# root for the launcher; the launcher opens /dev/pci, binds the descriptor to
+# one PCI function, one service UID, and an allowed BAR mask, then restricts
+# ioctls, drops credentials, and execs the driver. Use a unique UID/GID for
+# each driver service and a private socket directory owned by that user.
+#
+# Launcher arguments:
+#   UID GID DOMAIN BUS DEVICE FUNCTION BAR_MASK DRIVER [ARG ...]
+# Replace the example BDF and BAR mask with the assigned hardware function.
 #
 # mkdir -p /var/run/microx/intel
 # chown 1101:1101 /var/run/microx/intel
 # chmod 0750 /var/run/microx/intel
-# intel-wifi 2101 /var/run/microx/intel/endpoint.sock - - /usr/local/sbin/iobus_pci_driver_exec 1101 1101 /usr/local/libexec/openlsd/intel-wifi-service /var/run/microx/intel/endpoint.sock 2101
+# intel-wifi 2101 /var/run/microx/intel/endpoint.sock - - /usr/local/sbin/iobus_pci_driver_exec 1101 1101 0 2 0 0 1 /usr/local/libexec/openlsd/intel-wifi-service /var/run/microx/intel/endpoint.sock 2101
 #
-# The driver receives IOBUS_PCI_FD=3. Use IOBusPCIResourceEnumerate(),
-# IOBusPCIResourceReadConfig(), and IOBusPCIResourceOpenFD() with that
-# descriptor. Process exit closes the descriptor and triggers kernel lease
-# cleanup. No direct /dev/pci permission is given to the unprivileged driver.
+# The driver receives IOBUS_PCI_FD=3 plus IOBUS_PCI_DOMAIN, IOBUS_PCI_BUS,
+# IOBUS_PCI_DEVICE, IOBUS_PCI_FUNCTION, and IOBUS_PCI_BAR_MASK. Use
+# IOBusPCIResourceEnumerate(), IOBusPCIResourceReadConfig(), and
+# IOBusPCIResourceOpenFD() with that descriptor. Process exit closes the
+# descriptor and triggers kernel lease cleanup. No direct /dev/pci permission
+# is given to the unprivileged driver.
