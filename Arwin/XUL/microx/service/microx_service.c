@@ -253,7 +253,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
             errno = saved;
             return -1;
         }
-        (void)handle_client(client, endpoint, handler, context);
+        if (set_nosigpipe(client) == 0)
+            (void)handle_client(client, endpoint, handler, context);
         close(client);
     }
     close(listener);
