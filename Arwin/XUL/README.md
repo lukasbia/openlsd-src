@@ -14,7 +14,7 @@ validation before they can be treated as a supported OpenLSD system.
 | Path | Purpose | Status |
 | --- | --- | --- |
 | [Lora/](Lora/README.md) | Selected kernel services: scheduling, process/thread facilities, VM, and IPC | Curated source grouping; not a drop-in Mach implementation |
-| [idskit/](idskit/README.md) | Device/driver infrastructure and IDS I/O interface scaffolding | Partial organization and declarations; integration remains |
+| [iobus/](iobus/README.md) | Device/driver infrastructure and I/O Bus interface scaffolding | Partial organization and declarations; integration remains |
 
 ## Upstream source map
 
