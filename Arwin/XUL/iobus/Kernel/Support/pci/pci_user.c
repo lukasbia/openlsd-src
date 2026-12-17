@@ -335,6 +335,7 @@ pci_user_quarantine_lease(struct pci_user_bar_lease *lease)
 		TAILQ_REMOVE(&pci_user_active_leases, lease, active_link);
 		lease->active = false;
 	}
+	lease->owner = NULL;
 	TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
 }
 
