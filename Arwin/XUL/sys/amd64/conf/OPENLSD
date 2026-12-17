@@ -10,6 +10,15 @@ ident OPENLSD
 # Keep USB HID mouse support alongside the keyboard drivers in GENERIC.
 device ums
 device iowifi
+
+# net80211 protocol stack and software security modules used by I/O Bus WLAN.
+device wlan
+device wlan_wep
+device wlan_tkip
+device wlan_ccmp
+device wlan_gcmp
+device wlan_amrr
+
 # I/O Bus owns Realtek PCIe WLAN through the RTWN chipset engine.
 device rtwn
 device rtwn_pci
@@ -32,7 +41,7 @@ nodevice virtio_blk, virtio_scsi
 nodevice mdio, iflib, em, igc, ix, ixv, ixl, iavf, ice, vmx, axp, aq, bxe, rge, ti
 nodevice mlx5, mlxfw, mlx5en, miibus, ae, age, alc, ale, bce, bfe, bge, cas, dc, et
 nodevice fxp, gem, jme, lge, msk, nfe, nge, re, rl, sge, sis, sk, ste, stge, vge, vr, xl
-# GENERIC already provides the 802.11 protocol stack for I/O Bus drivers.
+# Disable legacy standalone WLAN drivers; I/O Bus owns the selected devices.
 nodevice ipw, iwi, iwn, malo, mwl, ral, wpi
 # Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
 nodevice rsu, rum, run, uath, upgt, ural, urtw, zyd
