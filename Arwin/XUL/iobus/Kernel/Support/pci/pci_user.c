@@ -127,10 +127,200 @@ struct cdevsw pcicdev = {
 	.d_ioctl =	pci_ioctl,
 	.d_name =	"pci",
 };
-  
+  struct pci_user_bar_lease {
+	TAILQ_ENTRY(pci_user_bar_lease) link;
+	uint64_t id;
+	device_t dev;
+	struct resource *resource;
+	int type;
+	int rid;
+	uint32_t flags;
+	uint64_t length;
+};
+
+TAILQ_HEAD(pci_user_bar_lease_head, pci_user_bar_lease);
+
+struct pci_user_file {
+	struct pci_user_bar_lease_head leases;
+};
+
+static uint64_t pci_user_next_lease_id = 1;
+
+static void
+pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
+{
+
+	bus_release_resource(lease->dev, lease->type, lease->rid,
+	    lease->resource);
+	device_unbusy(lease->dev);
+	free(lease, M_DEVBUF);
+}
+
+static void
+pci_user_file_dtor(void *arg)
+{
+	struct pci_user_file *file = arg;
+	struct pci_user_bar_lease *lease, *next;
+
+	bus_topo_lock();
+	TAILQ_FOREACH_SAFE(lease, &file->leases, link, next) {
+		TAILQ_REMOVE(&file->leases, lease, link);
+		pci_user_release_bar_lease(lease);
+	}
+	bus_topo_unlock();
+	free(file, M_DEVBUF);
+}
+
+static struct pci_user_bar_lease *
+pci_user_find_bar_lease(struct pci_user_file *file, uint64_t id)
+{
+	struct pci_user_bar_lease *lease;
+
+	TAILQ_FOREACH(lease, &file->leases, link) {
+		if (lease->id == id)
+			return (lease);
+	}
+	return (NULL);
+}
+
+static int
+pci_user_create_bar_lease(struct pci_user_file *file,
+    struct pci_user_lease *request)
+{
+	struct pci_user_bar_lease *lease;
+	struct pci_map *pm;
+	device_t pcidev;
+	pci_addr_t bar_length;
+	int bar, error;
+
+	if (request->pul_bar >= 6 ||
+	    (request->pul_flags & ~PCI_USER_LEASE_WRITE) != 0)
+		return (EINVAL);
+	if ((request->pul_flags & PCI_USER_LEASE_WRITE) != 0 &&
+	    request->pul_id != 0)
+		return (EINVAL);
+
+	pcidev = pci_find_dbsf(request->pul_sel.pc_domain,
+	    request->pul_sel.pc_bus, request->pul_sel.pc_dev,
+	    request->pul_sel.pc_func);
+	if (pcidev == NULL)
+		return (ENODEV);
+	if (device_is_attached(pcidev))
+		return (EBUSY);
+
+	bar = PCIR_BAR(request->pul_bar);
+	pm = pci_find_bar(pcidev, bar);
+	if (pm == NULL || pm->pm_size >= sizeof(pci_addr_t) * NBBY)
+		return (EINVAL);
+	if (!pci_bar_enabled(pcidev, pm))
+		return (ENXIO);
+	bar_length = (pci_addr_t)1 << pm->pm_size;
+	if (bar_length == 0)
+		return (EINVAL);
+
+	error = device_busy(pcidev);
+	if (error != 0)
+		return (error);
+	lease = malloc(sizeof(*lease), M_DEVBUF, M_WAITOK | M_ZERO);
+	lease->dev = pcidev;
+	lease->type = PCI_BAR_MEM(pm->pm_value) ?
+	    SYS_RES_MEMORY : SYS_RES_IOPORT;
+	lease->rid = bar;
+	lease->flags = request->pul_flags;
+	lease->resource = bus_alloc_resource_any(pcidev, lease->type,
+	    &lease->rid, RF_ACTIVE);
+	if (lease->resource == NULL) {
+		device_unbusy(pcidev);
+		free(lease, M_DEVBUF);
+		return (EBUSY);
+	}
+	lease->length = rman_get_size(lease->resource);
+	if (lease->length == 0 || lease->length > bar_length) {
+		pci_user_release_bar_lease(lease);
+		return (ENXIO);
+	}
+	lease->id = pci_user_next_lease_id++;
+	if (lease->id == 0)
+		lease->id = pci_user_next_lease_id++;
+	while (pci_user_find_bar_lease(file, lease->id) != NULL) {
+		lease->id = pci_user_next_lease_id++;
+		if (lease->id == 0)
+			lease->id = pci_user_next_lease_id++;
+	}
+	TAILQ_INSERT_TAIL(&file->leases, lease, link);
+	request->pul_id = lease->id;
+	request->pul_length = lease->length;
+	return (0);
+}
+
+static int
+pci_user_access_bar(struct pci_user_file *file,
+    struct pci_user_bar_io *request)
+{
+	struct pci_user_bar_lease *lease;
+	uint64_t end;
+
+	lease = pci_user_find_bar_lease(file, request->pubi_lease_id);
+	if (lease == NULL)
+		return (ENOENT);
+	if (request->pubi_op != PCIBARIO_READ &&
+	    request->pubi_op != PCIBARIO_WRITE)
+		return (EINVAL);
+	if (request->pubi_width != 1 && request->pubi_width != 2 &&
+	    request->pubi_width != 4 && request->pubi_width != 8)
+		return (EINVAL);
+	if ((request->pubi_offset & (request->pubi_width - 1)) != 0 ||
+	    request->pubi_offset > UINT64_MAX - request->pubi_width)
+		return (EINVAL);
+	end = request->pubi_offset + request->pubi_width;
+	if (end > lease->length)
+		return (EINVAL);
+	if (request->pubi_op == PCIBARIO_WRITE &&
+	    (lease->flags & PCI_USER_LEASE_WRITE) == 0)
+		return (EPERM);
+
+	switch (request->pubi_width) {
+	case 1:
+		if (request->pubi_op == PCIBARIO_READ)
+			request->pubi_value = bus_read_1(lease->resource,
+			    request->pubi_offset);
+		else
+			bus_write_1(lease->resource, request->pubi_offset,
+			    request->pubi_value);
+		break;
+	case 2:
+		if (request->pubi_op == PCIBARIO_READ)
+			request->pubi_value = bus_read_2(lease->resource,
+			    request->pubi_offset);
+		else
+			bus_write_2(lease->resource, request->pubi_offset,
+			    request->pubi_value);
+		break;
+	case 4:
+		if (request->pubi_op == PCIBARIO_READ)
+			request->pubi_value = bus_read_4(lease->resource,
+			    request->pubi_offset);
+		else
+			bus_write_4(lease->resource, request->pubi_offset,
+			    request->pubi_value);
+		break;
+	case 8:
+		if (request->pubi_op == PCIBARIO_READ)
+			request->pubi_value = bus_read_8(lease->resource,
+			    request->pubi_offset);
+		else
+			bus_write_8(lease->resource, request->pubi_offset,
+			    request->pubi_value);
+		break;
+	}
+	return (0);
+}
+
+
 static int
 pci_open(struct cdev *dev, int oflags, int devtype, struct thread *td)
 {
+	struct pci_user_file *file;
 	int error;
 
 	if (oflags & FWRITE) {
@@ -138,8 +328,12 @@ pci_open(struct cdev *dev, int oflags, int devtype, struct thread *td)
 		if (error)
 			return (error);
 	}
-
-	return (0);
+	file = malloc(sizeof(*file), M_DEVBUF, M_WAITOK | M_ZERO);
+	TAILQ_INIT(&file->leases);
+	error = devfs_set_cdevpriv(file, pci_user_file_dtor);
+	if (error != 0)
+		free(file, M_DEVBUF);
+	return (error);
 }
 
 static int
@@ -1119,6 +1313,11 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	struct pci_match_conf *pattern_buf;
 	struct pci_map *pm;
 	struct pci_bar_mmap *pbm;
+	struct pci_user_file *user_file;
+	struct pci_user_lease *user_lease;
+	struct pci_user_unlease *user_unlease;
+	struct pci_user_bar_io *user_bar_io;
+	struct pci_user_bar_lease *held_lease;
 	size_t confsz, iolen;
 	int domain, error, ionum, i, num_patterns;
 	union pci_conf_union pcu;
@@ -1164,6 +1363,13 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	 * Use bus topology lock to ensure that the pci list of devies doesn't
 	 * change while we're traversing the list, in some cases multiple times.
 	 */
+	if (cmd == PCIOCUSERLEASE || cmd == PCIOCUSERUNLEASE ||
+	    cmd == PCIOCUSERBARIO) {
+		error = devfs_get_cdevpriv((void **)&user_file);
+		if (error != 0)
+			return (error);
+	}
+
 	bus_topo_lock();
 
 	switch (cmd) {
@@ -1526,55 +1732,44 @@ getconfexit:
 		error = pci_list_vpd(pcidev, lvio);
 		break;
 
-	case PCIOCBARMMAP:
-		pbm = (struct pci_bar_mmap *)data;
-		if ((flag & FWRITE) == 0 &&
-		    (pbm->pbm_flags & PCIIO_BAR_MMAP_RW) != 0) {
+	case PCIOCUSERLEASE:
+		user_lease = (struct pci_user_lease *)data;
+		if ((flag & FWRITE) == 0) {
 			error = EPERM;
 			break;
 		}
-		pcidev = pci_find_dbsf(pbm->pbm_sel.pc_domain,
-		    pbm->pbm_sel.pc_bus, pbm->pbm_sel.pc_dev,
-		    pbm->pbm_sel.pc_func);
-		if (pcidev == NULL) {
-			error = ENODEV;
+		error = pci_user_create_bar_lease(user_file, user_lease);
+		break;
+
+	case PCIOCUSERUNLEASE:
+		user_unlease = (struct pci_user_unlease *)data;
+		held_lease = pci_user_find_bar_lease(user_file,
+		    user_unlease->puu_lease_id);
+		if (held_lease == NULL) {
+			error = ENOENT;
 			break;
 		}
-		/*
-		 * Raw BAR mappings bypass the device driver's synchronization
-		 * and register ownership.  Permit them only while no kernel
-		 * driver is attached.  bus_topo_lock() above serializes this
-		 * check against NewBus attach/detach operations.
-		 */
-		if (device_is_attached(pcidev)) {
-			error = EBUSY;
-			break;
-		}
-		error = pci_bar_mmap(pcidev, pbm);
+		TAILQ_REMOVE(&user_file->leases, held_lease, link);
+		pci_user_release_bar_lease(held_lease);
+		error = 0;
+		break;
+
+	case PCIOCUSERBARIO:
+		user_bar_io = (struct pci_user_bar_io *)data;
+		error = pci_user_access_bar(user_file, user_bar_io);
+		break;
+
+	case PCIOCBARMMAP:
+		/* User-process BAR mappings bypass lease lifetime and revocation. */
+		error = ENOTSUP;
 		break;
 
 	case PCIOCBARIO:
-		pbi = (struct pci_bar_ioreq *)data;
-
-		pcidev = pci_find_dbsf(pbi->pbi_sel.pc_domain,
-		    pbi->pbi_sel.pc_bus, pbi->pbi_sel.pc_dev,
-		    pbi->pbi_sel.pc_func);
-		if (pcidev == NULL) {
-			error = ENODEV;
-			break;
-		}
-		/*
-		 * Do not let a raw user-process BAR access race a bound kernel
-		 * driver.  The topology lock held by pci_ioctl() keeps the
-		 * attached-state check and this register operation atomic with
-		 * respect to NewBus attach/detach.
-		 */
-		if (device_is_attached(pcidev)) {
-			error = EBUSY;
-			break;
-		}
-		error = pci_bar_io(pcidev, pbi);
+		/* BAR access must be scoped to an explicit per-open lease. */
+		error = ENOTSUP;
 		break;
+
+	/* Legacy raw BAR ioctls intentionally disabled below. */
 
 	default:
 		error = ENOTTY;
