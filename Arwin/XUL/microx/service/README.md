@@ -13,7 +13,10 @@ building the library, runner, echo example, and tests:
 
 - `make` builds `libmicrox_service.a` and `microx_supervisord`.
 - `make example_echo_service` builds the sample service.
-- `make test` builds and runs the transport and supervisor tests.
+- `make test` builds and runs transport, restart-limit, configuration, and
+fault-injection tests. The fault-injection test kills one service process and
+checks that its peer and supervisor remain responsive while the failed service
+is restarted.
 - `make clean` removes generated artifacts.
 
 ## Service configuration
@@ -42,8 +45,8 @@ To enable the boot-time rc service, install the supervisor and rc script, place
 copy `/etc/microx/services.conf.example` to `/etc/microx/services.conf`, edit
 that service table, then set
 `microx_enable="YES"` in `/etc/rc.conf`. The rc service starts the supervisor
-through `/usr/sbin/daemon`; SIGTERM/SIGINT are forwarded by the supervisor to
-its child services during shutdown. It is disabled by default.
+through `/usr/sbin/daemon`; SIGTERM/SIGINT cause the supervisor to stop its
+service process groups during shutdown. It is disabled by default.
 
 ## Run one service manually
 
@@ -70,8 +73,9 @@ connection; the service handles requests serially.
 
 ## Supervision and security boundary
 
-The supervisor uses fork/exec and waitpid, removes stale socket paths after
-service exit, and restarts a process after a configurable delay. A nonzero
+The supervisor uses fork/exec and waitpid, gives each service a dedicated
+process group, terminates leftover workers when a service exits, removes stale
+socket paths, and restarts a process after a configurable delay. A nonzero
 restart limit bounds the number of restarts; zero means unlimited restarts.
 The command-line runner defaults to ten restarts. A service may be launched
 under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
