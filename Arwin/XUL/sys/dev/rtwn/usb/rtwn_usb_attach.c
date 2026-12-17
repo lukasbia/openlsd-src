@@ -431,7 +431,7 @@ rtwn_usb_attach(device_t self)
 
 detach:
 	rtwn_usb_detach(self);		/* failure */
-	return (ENXIO);
+	return (error);
 }
 
 static int
