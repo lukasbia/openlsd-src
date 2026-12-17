@@ -254,7 +254,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	struct pci_map *pm;
 	device_t pcidev;
 	pci_addr_t bar_length;
-	int bar;
+	int bar, error;
 
 	if (!pci_user_lease_enable)
 		return (EPERM);
@@ -278,8 +278,6 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	pm = pci_find_bar(pcidev, bar);
 	if (pm == NULL || pm->pm_size >= sizeof(pci_addr_t) * NBBY)
 		return (EINVAL);
-	if (!pci_bar_enabled(pcidev, pm))
-		return (ENXIO);
 	bar_length = (pci_addr_t)1 << pm->pm_size;
 	if (bar_length == 0)
 		return (EINVAL);
@@ -291,6 +289,10 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		return (EBUSY);
 	}
 	pci_user_quiesce_device(pcidev);
+	if (!pci_bar_enabled(pcidev, pm)) {
+		device_unbusy(pcidev);
+		return (ENXIO);
+	}
 	lease = malloc(sizeof(*lease), M_DEVBUF, M_WAITOK | M_ZERO);
 	lease->dev = pcidev;
 	lease->type = PCI_BAR_MEM(pm->pm_value) ?
@@ -306,7 +308,12 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	}
 	lease->length = rman_get_size(lease->resource);
 	if (lease->length == 0 || lease->length > bar_length) {
-		(void)pci_user_release_bar_lease(lease);
+		error = pci_user_release_bar_lease(lease);
+		if (error != 0) {
+			device_printf(pcidev,
+			    "failed to roll back invalid user BAR lease; device pinned\\n");
+			free(lease, M_DEVBUF);
+		}
 		return (ENXIO);
 	}
 
