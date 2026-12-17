@@ -14,6 +14,8 @@
 #include <sys/stat.h>
 #include <sys/pciio.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -99,6 +101,57 @@ validate_socket_directory(const char *socket_path, uid_t uid, gid_t gid)
         errno = EACCES;
         return -1;
     }
+    return 0;
+}
+
+static int
+remove_stale_socket(const char *path)
+{
+    struct sockaddr_un address;
+    struct stat before, after;
+    socklen_t address_length;
+    size_t path_length;
+    int fd, saved;
+
+    if (lstat(path, &before) < 0)
+        return errno == ENOENT ? 0 : -1;
+    if (!S_ISSOCK(before.st_mode) || before.st_uid != geteuid()) {
+        errno = EADDRINUSE;
+        return -1;
+    }
+    path_length = strlen(path);
+    if (path_length == 0 || path_length >= sizeof(address.sun_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (fd < 0)
+        return -1;
+    memset(&address, 0, sizeof(address));
+    address.sun_family = AF_UNIX;
+    memcpy(address.sun_path, path, path_length + 1);
+    address_length = (socklen_t)(offsetof(struct sockaddr_un, sun_path) +
+        path_length + 1);
+    if (connect(fd, (struct sockaddr *)&address, address_length) == 0) {
+        close(fd);
+        errno = EADDRINUSE;
+        return -1;
+    }
+    saved = errno;
+    close(fd);
+    if (saved != ECONNREFUSED && saved != ENOENT) {
+        errno = saved;
+        return -1;
+    }
+    if (lstat(path, &after) < 0)
+        return errno == ENOENT ? 0 : -1;
+    if (!S_ISSOCK(after.st_mode) || after.st_uid != geteuid() ||
+        after.st_dev != before.st_dev || after.st_ino != before.st_ino) {
+        errno = EAGAIN;
+        return -1;
+    }
+    if (unlink(path) < 0 && errno != ENOENT)
+        return -1;
     return 0;
 }
 
@@ -271,6 +324,11 @@ main(int argc, char **argv)
      */
     if (drop_to_service_identity(service_uid, service_gid) < 0) {
         perror("drop IOBus broker privileges");
+        close(context.pci_fd);
+        return 1;
+    }
+    if (remove_stale_socket(argv[1]) < 0) {
+        perror("remove stale IOBus socket");
         close(context.pci_fd);
         return 1;
     }
