@@ -40,7 +40,7 @@ iowifi7090_usb_get_device(device_t dev, struct usb_attach_arg *uaa,
 	device->transport = IOWIFI7090_TRANSPORT_USB;
 	device->vendor_id = uaa->info.idVendor;
 	device->device_id = uaa->info.idProduct;
-	device->revision = (uint8_t)(uaa->info.bcdDevice & 0xff);
+	device->revision = uaa->info.bcdDevice;
 	device->class_code = uaa->info.bInterfaceClass;
 	device->subclass = uaa->info.bInterfaceSubClass;
 	device->bus_device = dev;
