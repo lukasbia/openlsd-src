@@ -156,6 +156,14 @@ pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 {
 	int error;
 
+	/*
+	 * Reset device-local state before returning ownership to NewBus.  If
+	 * FLR cannot complete, retain the resource and busy reference so no
+	 * kernel driver can inherit potentially stale DMA descriptors.
+	 */
+	if (!pcie_flr(lease->dev, 1000, false))
+		return (EBUSY);
+	pci_user_quiesce_device(lease->dev);
 	error = bus_release_resource(lease->dev, lease->type, lease->rid,
 	    lease->resource);
 	if (error != 0)
@@ -199,13 +207,14 @@ pci_user_find_bar_lease(struct pci_user_file *file, uint64_t id)
 }
 
 static void
-pci_user_disable_interrupts(device_t dev)
+pci_user_quiesce_device(device_t dev)
 {
 	struct pci_devinfo *dinfo;
 	uint16_t command, control;
 
 	dinfo = device_get_ivars(dev);
 	command = pci_read_config(dev, PCIR_COMMAND, 2);
+	command &= ~PCIM_CMD_BUSMASTEREN;
 	command |= PCIM_CMD_INTxDIS;
 	pci_write_config(dev, PCIR_COMMAND, command, 2);
 
@@ -241,7 +250,6 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	struct pci_map *pm;
 	device_t pcidev;
 	pci_addr_t bar_length;
-	uint16_t command;
 	int bar;
 
 	if (file->lease_count >= PCI_USER_MAX_LEASES)
@@ -257,6 +265,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		return (ENODEV);
 	if (device_is_attached(pcidev))
 		return (EBUSY);
+	if (!pcie_flr_supported(pcidev))
+		return (ENOTSUP);
 
 	bar = PCIR_BAR(request->pul_bar);
 	pm = pci_find_bar(pcidev, bar);
@@ -270,6 +280,11 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 
 	/* Hold the NewBus device alive until this file releases the lease. */
 	device_busy(pcidev);
+	if (!pcie_flr(pcidev, 1000, false)) {
+		device_unbusy(pcidev);
+		return (EBUSY);
+	}
+	pci_user_quiesce_device(pcidev);
 	lease = malloc(sizeof(*lease), M_DEVBUF, M_WAITOK | M_ZERO);
 	lease->dev = pcidev;
 	lease->type = PCI_BAR_MEM(pm->pm_value) ?
@@ -288,18 +303,6 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		(void)pci_user_release_bar_lease(lease);
 		return (ENXIO);
 	}
-
-	/*
-	 * A device may retain bus-master enablement from firmware or an earlier
-	 * driver even when it is currently unattached.  Keep DMA disabled until
-	 * a kernel driver explicitly reinitializes the device.  The generic
-	 * NewBus attach path also rejects devices pinned by a user BAR lease.
-	 */
-	command = pci_read_config(pcidev, PCIR_COMMAND, 2);
-	command &= ~PCIM_CMD_BUSMASTEREN;
-	command |= PCIM_CMD_INTxDIS;
-	pci_write_config(pcidev, PCIR_COMMAND, command, 2);
-	pci_user_disable_interrupts(pcidev);
 
 	lease->id = pci_user_next_lease_id++;
 	if (lease->id == 0)
