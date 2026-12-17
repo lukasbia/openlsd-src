@@ -5,7 +5,15 @@
 # name endpoint socket-path uid gid program [arg ...]
 # echo 1 /var/run/microx/echo/endpoint.sock 1001 1001 /usr/local/libexec/microx/echo /var/run/microx/echo/endpoint.sock 1
 
-# Optional FreeBSD PCI configuration broker. Create /var/run/iobus owned
-# by the dedicated iobus UID/GID (1002 here), mode 0750. Keep the supervisor
-# root-owned; the broker opens /dev/pci then drops to the service identity.
-# iobus-pci 1337 /var/run/iobus/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/pci.sock 1337 1002 1002
+# Optional FreeBSD per-driver PCI broker. Enable leases first with the
+# administrator-controlled sysctl hw.pci.user_lease_enable=1. Use a unique
+# UID/GID and private socket directory for each driver; the matching driver
+# service must run under that same UID/GID. The broker starts as root, opens
+# /dev/pci, and drops to the configured service identity.
+#
+# mkdir -p /var/run/iobus/intel
+# chown 1101:1101 /var/run/iobus/intel
+# chmod 0750 /var/run/iobus/intel
+# iobus-pci-intel 1337 /var/run/iobus/intel/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/intel/pci.sock 1337 1101 1101
+# Add the corresponding Intel driver service using UID/GID 1101. Give each
+# additional driver its own UID/GID, broker process, and socket directory.
