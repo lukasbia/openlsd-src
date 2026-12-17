@@ -206,9 +206,47 @@ int main(int argc, char **argv)
     if (microx_call(path, 7, payload, MICROX_IPC_MAX_PAYLOAD + 1u, reply, &reply_size, 500) == 0 || errno != EMSGSIZE) {
         fprintf(stderr, "oversized request was not rejected\n"); kill(child, SIGTERM); waitpid(child, NULL, 0); return 1;
     }
+    {
+        struct stat socket_st;
+        int replacement;
+
+        if (lstat(path, &socket_st) < 0 || !S_ISSOCK(socket_st.st_mode) ||
+            (socket_st.st_mode & 0777) != MICROX_IPC_DEFAULT_MODE) {
+            fprintf(stderr, "service socket has unexpected type or permissions\\n");
+            kill(child, SIGTERM);
+            waitpid(child, NULL, 0);
+            return 1;
+        }
+        /*
+         * Same-UID replacement simulates a path change after bind. The
+         * service must not unlink a different inode during shutdown.
+         */
+        if (unlink(path) < 0) {
+            perror("unlink bound socket for replacement test");
+            kill(child, SIGTERM);
+            waitpid(child, NULL, 0);
+            return 1;
+        }
+        replacement = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (replacement < 0) {
+            perror("create replacement socket path");
+            kill(child, SIGTERM);
+            waitpid(child, NULL, 0);
+            return 1;
+        }
+        close(replacement);
+    }
     kill(child, SIGTERM);
     waitpid(child, &status, 0);
-    unlink(path);
+    {
+        struct stat replacement_st;
+        if (lstat(path, &replacement_st) < 0 ||
+            !S_ISREG(replacement_st.st_mode)) {
+            fprintf(stderr, "service shutdown removed a replacement path\\n");
+            return 1;
+        }
+        unlink(path);
+    }
     {
         const char *counter = "/tmp/microx-supervisor-test.count";
         char *child_argv[] = { argv[0], "--crash", (char *)counter, NULL };
