@@ -5519,12 +5519,13 @@ xdr/xdr_mbuf.c			optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
 xdr/xdr_mem.c			optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
 xdr/xdr_reference.c		optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
 xdr/xdr_sizeof.c		optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
-../iobus/drivers/wifi/wifitype/IOWifi802.11beDriver.c	optional iowifi
-../iobus/drivers/wifi/wifitype/IOWifi802.11ax6EDriver.c	optional iowifi
-../iobus/drivers/wifi/wifitype/IOWifi802.11ax6Driver.c	optional iowifi
-../iobus/drivers/wifi/wifitype/IOWifi802.11acDriver.c	optional iowifi
-../iobus/drivers/wifi/wss/IOWifiWPA3Security.c	optional iowifi
-../iobus/drivers/wifi/wss/IOWifiWPA2Security.c	optional iowifi
-../iobus/drivers/wifi/wss/IOWifiWPASecurity.c	optional iowifi
-../iobus/drivers/wifi/wss/IOWifiWEPSecurity.c	optional iowifi
-../iobus/drivers/wifi/wss/IOWifiSecurity.c	optional iowifi
+../iobus/drivers/wifi/wifitype/IOWifi802.11beDriver.c	optional wlan
+../iobus/drivers/wifi/wifitype/IOWifi802.11ax6EDriver.c	optional wlan
+../iobus/drivers/wifi/wifitype/IOWifi802.11ax6Driver.c	optional wlan
+../iobus/drivers/wifi/wifitype/IOWifi802.11acDriver.c	optional wlan
+../iobus/drivers/wifi/wss/IOWifiWPA3Security.c	optional wlan
+../iobus/drivers/wifi/wss/IOWifiWPA2Security.c	optional wlan
+../iobus/drivers/wifi/wss/IOWifiWPASecurity.c	optional wlan
+../iobus/drivers/wifi/wss/IOWifiWEPSecurity.c	optional wlan
+../iobus/drivers/wifi/wss/IOWifiSecurity.c	optional wlan
+../iobus/drivers/wifi/wifitype/IOWifiPHYClassify.c	optional wlan
