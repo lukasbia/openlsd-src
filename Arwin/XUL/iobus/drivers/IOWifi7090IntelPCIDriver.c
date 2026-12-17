@@ -121,5 +121,5 @@ static moduledata_t iowifi7090_intel_pci_mod = {
 };
 
 DECLARE_MODULE(iowifi7090_intel_pci, iowifi7090_intel_pci_mod,
-    SI_SUB_DRIVERS, SI_ORDER_MIDDLE);
+    SI_SUB_DRIVERS, SI_ORDER_FIRST);
 MODULE_VERSION(iowifi7090_intel_pci, 1);
