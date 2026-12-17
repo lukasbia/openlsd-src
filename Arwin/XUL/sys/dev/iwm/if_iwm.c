@@ -7194,26 +7194,20 @@ iwm_detach(device_t dev)
 	return (iwm_detach_local(sc, 1));
 }
 
-static device_method_t iwm_pci_methods[] = {
-        /* Device interface */
-        DEVMETHOD(device_probe,         iwm_probe),
-        DEVMETHOD(device_attach,        iwm_attach),
-        DEVMETHOD(device_detach,        iwm_detach),
-        DEVMETHOD(device_suspend,       iwm_suspend),
-        DEVMETHOD(device_resume,        iwm_resume),
+int
+iwm_iowifi_probe(device_t dev)
+{
+	return (iwm_probe(dev) == BUS_PROBE_DEFAULT ? 0 : ENXIO);
+}
 
-        DEVMETHOD_END
-};
+int
+iwm_iowifi_attach(device_t dev)
+{
+	return (iwm_attach(dev));
+}
 
-static driver_t iwm_pci_driver = {
-        "iwm",
-        iwm_pci_methods,
-        sizeof (struct iwm_softc)
-};
-
-DRIVER_MODULE(iwm, pci, iwm_pci_driver, NULL, NULL);
-MODULE_PNP_INFO("U16:device;P:#;T:vendor=0x8086", pci, iwm_pci_driver,
-    iwm_devices, nitems(iwm_devices));
-MODULE_DEPEND(iwm, firmware, 1, 1, 1);
-MODULE_DEPEND(iwm, pci, 1, 1, 1);
-MODULE_DEPEND(iwm, wlan, 1, 1, 1);
+int
+iwm_iowifi_detach(device_t dev)
+{
+	return (iwm_detach(dev));
+}
