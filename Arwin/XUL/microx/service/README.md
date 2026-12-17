@@ -135,8 +135,9 @@ value, protocol version, message type, endpoint, request ID, status, and payload
 length. Integers are serialized in network byte order. The transport rejects
 unknown versions and types, mismatched endpoints and request IDs, truncated
 frames, and payloads larger than 64 KiB. Each request uses a new local socket
-connection; the service handles requests serially. Client sends are bounded by
-the caller's timeout, and server replies use nonblocking sends with a five
+connection; the service handles requests serially. The caller's timeout
+covers connection establishment, request transmission, and reply receipt as
+one end-to-end deadline. Server replies use nonblocking sends with a five
 second deadline so a peer that stops reading cannot indefinitely block the
 service loop.
 
