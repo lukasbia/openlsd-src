@@ -1,44 +1,50 @@
-# IDS Kernel
+# IDS Kernel I/O Layer
 
-This directory contains IDS's kernel-side I/O architecture and the supporting
-hardware-platform code imported from FreeBSD.
+This directory contains the initial IDS-facing I/O interface declarations and
+the imported FreeBSD-derived bus/platform support used as a possible
+implementation foundation.
 
-## IDS I/O interfaces
+## Interface declarations
 
-The following headers establish the initial IDS-facing contracts. They are
-interface scaffolding, not complete or Apple-compatible implementations.
+| Header | Intended responsibility | Current status |
+| --- | --- | --- |
+| `IORegistryEntry.h` | Registry node identity and parent/child relationships | Declaration/scaffolding |
+| `IORegistry.h` | Registry initialization, registration, and lookup | Declaration/scaffolding |
+| `IOUserClient.h` | Kernel-side client lifecycle and selector dispatch contract | Declaration/scaffolding |
+| `IOConnectCallMethod.h` | User-space method-call API contract | Declaration/scaffolding only; no transport implementation |
 
-- `IORegistryEntry.h` — declares a registry node: its name and its parent/child
-  relationships. Device and service objects will be represented by entries.
-- `IORegistry.h` — declares the system-wide registry operations for
-  initialization, registering entries, and looking entries up by name.
-- `IOUserClient.h` — declares the kernel-side connection to a user process.
-  It defines method-dispatch arguments and open/close/dispatch entry points.
-  The implementation must enforce access control and validate all buffers.
-- `IOConnectCallMethod.h` — declares the user-space call contract for invoking
-  a selector on an established user-client connection. It is an ABI/API
-  declaration; the actual user-space library and kernel transport are not
-  implemented here.
+These headers do not constitute a complete I/O Kit implementation and do not
+promise Apple ABI/API compatibility. In particular, declaring a user-client
+call interface does not implement a syscall, IPC transport, or kernel dispatch
+path.
 
-## Existing registry foundation
+## Existing FreeBSD-derived foundation
 
-- `subr_bus.c` is the imported FreeBSD NewBus device-registry implementation.
-  It supplies device objects, parent/child relationships, registration,
-  enumeration, classes, properties, and lookup facilities. IDS can adapt this
-  as a foundation, but it is not Apple's IORegistry implementation.
+- `subr_bus.c` is based on FreeBSD NewBus device infrastructure. It provides
+  useful device/bus concepts but is not Apple's IORegistry.
+- `Support/acpica/` contains ACPI subsystem and platform-device support.
+- `Support/pci/` contains PCI bus/controller support.
+- `Support/usb/` contains USB controller and device support.
 
-## Hardware and bus support
+Treat these as imported platform components, not as newly authored IDS code.
 
-- `Support/acpica/` contains imported ACPI subsystem and platform-device code.
-- `Support/pci/` contains imported PCI bus/controller support.
-- `Support/usb/` contains imported USB controller and USB device support.
+## Required implementation work
 
-These are existing FreeBSD-derived sources retained as kernel/platform support.
-They are not new IDS-native implementations.
+A functional IDS I/O layer still needs concrete implementations for:
+- registry storage, object lifetime, ownership, property representation, and
+  thread-safe lookup;
+- device matching and deterministic probe/attach/detach lifecycle;
+- resource management and rollback for failed attachment;
+- user-client authorization, selector validation, buffer bounds checking,
+  transport, cancellation, and teardown;
+- integration with XUL's kernel build, memory allocator, locks, and driver model;
+- tests for concurrency, malformed requests, partial initialization, and teardown.
 
-## Implementation status
+Do not expose an interface to user space until its security and lifetime rules
+are implemented and tested.
 
-The four headers define initial interface boundaries only. The registry data
-structures, property model, synchronization, user-client lifecycle, syscall
-or IPC transport, authorization checks, and method dispatch implementation
-remain to be implemented and integrated with XUL's kernel.
+## Licensing
+
+Retain all applicable FreeBSD and third-party notices in imported files.
+Review the parent [COPYRIGHT](../../COPYRIGHT) file and local component
+licenses before redistribution.
