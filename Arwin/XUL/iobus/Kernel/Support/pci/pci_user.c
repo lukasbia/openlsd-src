@@ -1573,6 +1573,7 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 
 	io_freebsd6 = NULL;
 #endif
+	user_file = NULL;
 
 	/*
 	 * Interpret read-only opened /dev/pci as a promise that no
@@ -1627,9 +1628,9 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	 * Use bus topology lock to ensure that the pci list of devies doesn't
 	 * change while we're traversing the list, in some cases multiple times.
 	 */
-	if (cmd == PCIOCREAD || cmd == PCIOCUSERBIND ||
-	    cmd == PCIOCUSERLEASE || cmd == PCIOCUSERUNLEASE ||
-	    cmd == PCIOCUSERBARIO) {
+	if (cmd == PCIOCGETCONF || cmd == PCIOCREAD ||
+	    cmd == PCIOCUSERBIND || cmd == PCIOCUSERLEASE ||
+	    cmd == PCIOCUSERUNLEASE || cmd == PCIOCUSERBARIO) {
 		error = devfs_get_cdevpriv((void **)&user_file);
 		if (error != 0)
 			return (error);
@@ -1812,6 +1813,10 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 				}
 			}
 
+			if (user_file != NULL && user_file->policy_bound &&
+			    !pci_user_same_sel(&user_file->bound_sel,
+			    &dinfo->conf.pc_sel))
+				continue;
 			if (pattern_buf == NULL ||
 			    pci_conf_match(cmd, pattern_buf, num_patterns,
 			    &dinfo->conf) == 0) {
