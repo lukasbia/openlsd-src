@@ -56,5 +56,7 @@ bool IOWifiWPASecurityMatch(const struct IOWifiSecurityAdvertisement *);
 bool IOWifiWEPSecurityMatch(const struct IOWifiSecurityAdvertisement *);
 int IOWifiSecurityRecognize(const struct IOWifiSecurityAdvertisement *,
     struct IOWifiSecurityResult *);
+int IOWifiSecurityRecognizeIEs(const uint8_t *, size_t, bool,
+    struct IOWifiSecurityResult *);
 
 #endif /* _IOBUS_IOWIFISECURITY_H_ */

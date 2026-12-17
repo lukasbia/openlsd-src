@@ -29,6 +29,27 @@ struct IOWifiPHYCapabilities {
 	uint32_t phy_caps;
 };
 
+enum IOWifiBand {
+	IOWIFI_BAND_UNKNOWN = 0,
+	IOWIFI_BAND_RESULT_2GHZ,
+	IOWIFI_BAND_RESULT_5GHZ,
+	IOWIFI_BAND_RESULT_6GHZ
+};
+
+enum IOWifiPHYGeneration {
+	IOWIFI_PHY_UNKNOWN = 0,
+	IOWIFI_PHY_LEGACY,
+	IOWIFI_PHY_WIFI5,
+	IOWIFI_PHY_WIFI6,
+	IOWIFI_PHY_WIFI6E,
+	IOWIFI_PHY_WIFI7
+};
+
+struct IOWifiPHYResult {
+	enum IOWifiPHYGeneration generation;
+	enum IOWifiBand band;
+};
+
 /*
  * Match functions return true only when the advertised capabilities and
  * operating band satisfy that generation's requirements. Call in descending
@@ -38,5 +59,7 @@ bool IOWifi80211beMatch(const struct IOWifiPHYCapabilities *, uint32_t);
 bool IOWifi80211ax6EMatch(const struct IOWifiPHYCapabilities *, uint32_t);
 bool IOWifi80211ax6Match(const struct IOWifiPHYCapabilities *, uint32_t);
 bool IOWifi80211acMatch(const struct IOWifiPHYCapabilities *, uint32_t);
+int IOWifiPHYClassifyIEs(const uint8_t *, size_t, uint32_t,
+    struct IOWifiPHYResult *);
 
 #endif /* _IOBUS_IOWIFITYPE_H_ */
