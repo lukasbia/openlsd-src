@@ -58,6 +58,10 @@ through the following OpenLSD ioctls:
   the kernel keeps the device busy and retains a quarantine record. If a BAR
   resource was allocated, its resource handle is retained as well; it is not
   returned to NewBus while hardware state is uncertain.
+- The read-only `hw.pci.user_lease_quarantine_count` sysctl reports how many
+  leases remain pinned after such failures. A nonzero value requires operator
+  investigation; this implementation does not yet provide an online recovery
+  operation.
 - Raw BAR mapping (`PCIOCBARMMAP`) and unleased BAR I/O (`PCIOCBARIO`) are
   disabled.
 
