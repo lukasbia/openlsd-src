@@ -38,7 +38,7 @@ libiobus_pci_resource.a: iobus_pci_resource_client.o
 	$(AR) rcs $@ $^
 
 iobus_pci_driver_exec: ../../iobus/Kernel/Support/pci/iobus_pci_driver_exec.c
-	$(CC) $(CFLAGS) ../../iobus/Kernel/Support/pci/iobus_pci_driver_exec.c -o $@
+	$(CC) $(CFLAGS) -I../../sys ../../iobus/Kernel/Support/pci/iobus_pci_driver_exec.c -o $@
 
 test_iobus_pci_protocol: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_protocol.c iobus_pci_protocol.o
 	$(CC) $(CFLAGS) -I../../iobus/Kernel ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_protocol.c iobus_pci_protocol.o -o $@
