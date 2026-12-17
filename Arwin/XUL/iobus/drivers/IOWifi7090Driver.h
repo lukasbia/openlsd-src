@@ -72,6 +72,8 @@ struct IOWifi7090Backend {
 	void (*detach)(struct IOWifi7090Instance *, void *);
 	int (*start)(struct IOWifi7090Instance *, void *);
 	int (*stop)(struct IOWifi7090Instance *, void *);
+	int (*suspend)(struct IOWifi7090Instance *, void *);
+	int (*resume)(struct IOWifi7090Instance *, void *);
 	int (*transmit)(struct IOWifi7090Instance *, void *,
 	    const void *, size_t);
 	int (*set_channel)(struct IOWifi7090Instance *, void *, uint16_t);
@@ -97,6 +99,8 @@ int IOWifi7090Attach(const struct IOWifi7090Device *,
 void IOWifi7090Detach(struct IOWifi7090Instance *);
 int IOWifi7090Start(struct IOWifi7090Instance *);
 int IOWifi7090Stop(struct IOWifi7090Instance *);
+int IOWifi7090Suspend(struct IOWifi7090Instance *);
+int IOWifi7090Resume(struct IOWifi7090Instance *);
 int IOWifi7090Transmit(struct IOWifi7090Instance *, const void *, size_t);
 int IOWifi7090SetChannel(struct IOWifi7090Instance *, uint16_t);
 
