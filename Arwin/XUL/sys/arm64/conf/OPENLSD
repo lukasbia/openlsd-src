@@ -1,0 +1,19 @@
+#
+# OPENLSD -- OpenLSD kernel configuration for FreeBSD/arm64
+#
+# Retains ACPI, PCI, USB, HID, keyboard, mouse, and serial-console support.
+# Core SoC/platform frameworks remain available for platform bring-up.
+#
+include GENERIC
+ident OPENLSD
+
+# Storage controllers and peripherals
+nodevice ahci scbus da cd pass nvme nvd umass
+nodevice mmc mmcsd
+
+# Network interfaces: Ethernet and Wi-Fi
+nodevice iflib em ix mdio mii miibus bge
+nodevice netmap
+
+# Graphics, audio, and removable hardware
+nodevice vt_efifb vt_simplefb sound

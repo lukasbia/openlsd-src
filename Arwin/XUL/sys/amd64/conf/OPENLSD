@@ -1,0 +1,38 @@
+#
+# OPENLSD -- OpenLSD kernel configuration for FreeBSD/amd64
+#
+# Retains ACPI, PCI, USB, HID, keyboard, mouse, and serial-console support.
+# Other imported hardware drivers are excluded from this kernel configuration.
+#
+include GENERIC
+ident OPENLSD
+
+# Storage controllers and peripherals
+nodevice fdc ahci ata mvs siis
+nodevice ahc ahd hptiop isp mpt mps mpr mpi3mr sym isci ocs_fc pvscsi
+nodevice scbus ch da sa cd pass ses
+nodevice arcmsr ciss ips smartpqi tws aac aacp aacraid ida mfi mlx mrsas
+nodevice nvme nvd ufshci vmd
+nodevice umass
+nodevice mmc mmcsd sdhci
+nodevice virtio_blk virtio_scsi
+
+# Network interfaces: Ethernet and Wi-Fi
+nodevice mdio iflib em igc ix ixv ixl iavf ice vmx axp aq bxe rge ti
+nodevice mlx5 mlxfw mlx5en miibus ae age alc ale bce bfe bge cas dc et
+nodevice fxp gem jme lge msk nfe nge re rl sge sis sk ste stge vge vr xl
+nodevice wlan wlan_wep wlan_tkip wlan_ccmp wlan_gcmp wlan_amrr
+nodevice ath ath_hal ath_rate_sample ipw iwi iwn malo mwl ral wpi
+nodevice netmap
+
+# Graphics and display hardware
+nodevice vga splash sc vt_vga vt_efifb vt_vbefb agp
+
+# Audio hardware
+nodevice sound snd_cmi snd_csa snd_emu10kx snd_es137x snd_hda snd_ich snd_via8233
+
+# Other peripheral and virtual-machine hardware
+nodevice cpufreq smbios cbb cardbus ppc ppbus lpt ppi puc
+nodevice padlock_rng rdrand_rng tpm
+nodevice virtio virtio_pci vtnet virtio_balloon
+nodevice kvm_clock hyperv xenefi xenpci xentimer
