@@ -22,7 +22,7 @@ microx_supervisord: microx_supervisord.c microx_service.o microx_service.h
 test_microx_service: tests/test_microx_service.c microx_service.c microx_service.h
 	$(CC) $(CFLAGS) -I. tests/test_microx_service.c microx_service.c -o $@
 
-test: test_microx_service microx_supervisord
+test: test_microx_service microx_supervisord example_echo_service
 	./test_microx_service
 	sh tests/test_supervisord_config.sh
 
