@@ -1485,6 +1485,7 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	struct pci_user_lease *user_lease;
 	struct pci_user_unlease *user_unlease;
 	struct pci_user_bar_io *user_bar_io;
+	struct pci_user_bind *user_bind;
 	struct pci_user_bar_lease *held_lease;
 	size_t confsz, iolen;
 	int domain, error, ionum, i, num_patterns;
@@ -1545,12 +1546,21 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 			return (error);
 	}
 
+	if (cmd == PCIOCUSERBIND) {
+		error = securelevel_gt(td->td_ucred, 0);
+		if (error != 0)
+			return (error);
+		error = priv_check(td, PRIV_DRIVER);
+		if (error != 0)
+			return (error);
+	}
+
 	/*
 	 * Use bus topology lock to ensure that the pci list of devies doesn't
 	 * change while we're traversing the list, in some cases multiple times.
 	 */
-	if (cmd == PCIOCUSERLEASE || cmd == PCIOCUSERUNLEASE ||
-	    cmd == PCIOCUSERBARIO) {
+	if (cmd == PCIOCUSERBIND || cmd == PCIOCUSERLEASE ||
+	    cmd == PCIOCUSERUNLEASE || cmd == PCIOCUSERBARIO) {
 		error = devfs_get_cdevpriv((void **)&user_file);
 		if (error != 0)
 			return (error);
@@ -1916,6 +1926,15 @@ getconfexit:
 			break;
 		}
 		error = pci_list_vpd(pcidev, lvio);
+		break;
+
+	case PCIOCUSERBIND:
+		user_bind = (struct pci_user_bind *)data;
+		if ((flag & FWRITE) == 0) {
+			error = EPERM;
+			break;
+		}
+		error = pci_user_bind_file(user_file, user_bind, td);
 		break;
 
 	case PCIOCUSERLEASE:
