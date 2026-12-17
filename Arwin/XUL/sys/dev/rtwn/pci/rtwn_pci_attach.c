@@ -105,19 +105,6 @@ rtwn_pci_probe_sub(device_t dev)
 }
 
 static int
-rtwn_pci_probe(device_t dev)
-{
-	const struct rtwn_pci_ident *ident;
-
-	ident = rtwn_pci_probe_sub(dev);
-	if (ident != NULL) {
-		device_set_desc(dev, ident->name);
-		return (BUS_PROBE_DEFAULT);
-	}
-	return (ENXIO);
-}
-
-static int
 rtwn_pci_alloc_rx_list(struct rtwn_softc *sc)
 {
 	struct rtwn_pci_softc *pc = RTWN_PCI_SOFTC(sc);
@@ -721,57 +708,20 @@ rtwn_pci_detach(device_t dev)
 	return (0);
 }
 
-static int
-rtwn_pci_shutdown(device_t self)
+int
+rtwn_pci_iowifi_probe(device_t dev)
 {
-	struct rtwn_pci_softc *pc = device_get_softc(self);
-
-	ieee80211_stop_all(&pc->pc_sc.sc_ic);
-	return (0);
+	return (rtwn_pci_probe_sub(dev) == NULL ? ENXIO : 0);
 }
 
-static int
-rtwn_pci_suspend(device_t self)
+int
+rtwn_pci_iowifi_attach(device_t dev)
 {
-	struct rtwn_pci_softc *pc = device_get_softc(self);
-
-	rtwn_suspend(&pc->pc_sc);
-
-	return (0);
+	return (rtwn_pci_attach(dev));
 }
 
-static int
-rtwn_pci_resume(device_t self)
+int
+rtwn_pci_iowifi_detach(device_t dev)
 {
-	struct rtwn_pci_softc *pc = device_get_softc(self);
-
-	rtwn_resume(&pc->pc_sc);
-
-	return (0);
+	return (rtwn_pci_detach(dev));
 }
-
-static device_method_t rtwn_pci_methods[] = {
-	/* Device interface */
-	DEVMETHOD(device_probe,		rtwn_pci_probe),
-	DEVMETHOD(device_attach,	rtwn_pci_attach),
-	DEVMETHOD(device_detach,	rtwn_pci_detach),
-	DEVMETHOD(device_shutdown,	rtwn_pci_shutdown),
-	DEVMETHOD(device_suspend,	rtwn_pci_suspend),
-	DEVMETHOD(device_resume,	rtwn_pci_resume),
-
-	DEVMETHOD_END
-};
-
-static driver_t rtwn_pci_driver = {
-	"rtwn",
-	rtwn_pci_methods,
-	sizeof(struct rtwn_pci_softc)
-};
-
-DRIVER_MODULE(rtwn_pci, pci, rtwn_pci_driver, NULL, NULL);
-MODULE_VERSION(rtwn_pci, 1);
-MODULE_PNP_INFO("U16:vendor;U16:device;D:#", pci, rtwn, rtwn_pci_ident_table,
-    nitems(rtwn_pci_ident_table));
-MODULE_DEPEND(rtwn_pci, pci, 1, 1, 1);
-MODULE_DEPEND(rtwn_pci, wlan, 1, 1, 1);
-MODULE_DEPEND(rtwn_pci, rtwn, 2, 2, 2);
