@@ -20,7 +20,8 @@ nodevice mtk_msdc aw_mmc
 nodevice iflib em ix mdio mii miibus netmap
 nodevice al_eth awg dwc dwc_rk dwc_socfpga axa msk bge
 nodevice genet muge smsc vchiq vnic neta etherswitch miiproxy
-nodevice qcom_mdio cgem eqos re ure enetc dpaa2 sff
+nodevice qcom_mdio cgem eqos re ure enetc dpaa2 sff ffec
+nodevice aw_thermal mv_thermal rk_dwmmc rk_emmcphy sdhci_xilinx
 
 # Virtual-machine network, storage, and display devices
 nodevice virtio virtio_pci virtio_mmio virtio_blk virtio_gpu
