@@ -315,6 +315,12 @@ get_scan_result(void *arg, const struct ieee80211_scan_entry *se)
 	sr->isr_intval = se->se_intval;
 	sr->isr_capinfo = se->se_capinfo;
 	sr->isr_erp = se->se_erp;
+	sr->isr_iowifi_phy = se->se_iowifi_phy;
+	sr->isr_iowifi_band = se->se_iowifi_band;
+	sr->isr_iowifi_security = se->se_iowifi_security;
+	sr->isr_iowifi_security_level = se->se_iowifi_security_level;
+	sr->isr_iowifi_security_insecure = se->se_iowifi_security_insecure;
+	memset(sr->isr_iowifi_reserved, 0, sizeof(sr->isr_iowifi_reserved));
 	IEEE80211_ADDR_COPY(sr->isr_bssid, se->se_bssid);
 	nr = min(se->se_rates[1], IEEE80211_RATE_MAXSIZE);
 	memcpy(sr->isr_rates, se->se_rates+2, nr);

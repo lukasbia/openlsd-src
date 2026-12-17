@@ -837,6 +837,31 @@ struct ieee80211_scan_req {
  * size structure and the entire length of the record is specified
  * in isr_len.  Result records are rounded to a multiple of 4 bytes.
  */
+/* I/O Bus scan classification values for ioctl consumers. */
+#define IEEE80211_SCAN_PHY_UNKNOWN	0
+#define IEEE80211_SCAN_PHY_LEGACY	1
+#define IEEE80211_SCAN_PHY_WIFI5	2
+#define IEEE80211_SCAN_PHY_WIFI6	3
+#define IEEE80211_SCAN_PHY_WIFI6E	4
+#define IEEE80211_SCAN_PHY_WIFI7	5
+
+#define IEEE80211_SCAN_BAND_UNKNOWN	0
+#define IEEE80211_SCAN_BAND_2GHZ	1
+#define IEEE80211_SCAN_BAND_5GHZ	2
+#define IEEE80211_SCAN_BAND_6GHZ	3
+
+#define IEEE80211_SCAN_SECURITY_UNKNOWN	0
+#define IEEE80211_SCAN_SECURITY_OPEN	1
+#define IEEE80211_SCAN_SECURITY_WEP	2
+#define IEEE80211_SCAN_SECURITY_WPA	3
+#define IEEE80211_SCAN_SECURITY_WPA2	4
+#define IEEE80211_SCAN_SECURITY_WPA3	5
+
+#define IEEE80211_SCAN_SECURITY_LEVEL_UNKNOWN	0
+#define IEEE80211_SCAN_SECURITY_LEVEL_INSECURE	1
+#define IEEE80211_SCAN_SECURITY_LEVEL_ACCEPTABLE	2
+#define IEEE80211_SCAN_SECURITY_LEVEL_STRONG	3
+
 struct ieee80211req_scan_result {
 	uint16_t	isr_len;		/* total length (mult of 4) */
 	uint16_t	isr_ie_off;		/* offset to SSID+IE data */
@@ -853,6 +878,12 @@ struct ieee80211req_scan_result {
 	uint8_t		isr_rates[IEEE80211_RATE_MAXSIZE];
 	uint8_t		isr_ssid_len;		/* SSID length */
 	uint8_t		isr_meshid_len;		/* MESH ID length */
+	uint8_t		isr_iowifi_phy;		/* IEEE 802.11 PHY generation */
+	uint8_t		isr_iowifi_band;	/* operating frequency band */
+	uint8_t		isr_iowifi_security;	/* WPA/WEP/open protocol */
+	uint8_t		isr_iowifi_security_level;
+	uint8_t		isr_iowifi_security_insecure;
+	uint8_t		isr_iowifi_reserved[3];
 	/* variable length SSID, followed by variable length MESH ID,
 	  followed by IE data */
 };

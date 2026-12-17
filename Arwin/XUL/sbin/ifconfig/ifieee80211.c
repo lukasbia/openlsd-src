@@ -4007,6 +4007,43 @@ printbssidname(const struct ether_addr *n)
 	printf(" (%s)", name);
 }
 
+static const char *
+iowifi_phy_name(uint8_t phy)
+{
+	switch (phy) {
+	case IEEE80211_SCAN_PHY_LEGACY: return ("802.11 legacy/HT");
+	case IEEE80211_SCAN_PHY_WIFI5: return ("Wi-Fi 5 (802.11ac)");
+	case IEEE80211_SCAN_PHY_WIFI6: return ("Wi-Fi 6 (802.11ax)");
+	case IEEE80211_SCAN_PHY_WIFI6E: return ("Wi-Fi 6E (6 GHz)");
+	case IEEE80211_SCAN_PHY_WIFI7: return ("Wi-Fi 7 (802.11be)");
+	default: return ("Unknown PHY");
+	}
+}
+
+static const char *
+iowifi_band_name(uint8_t band)
+{
+	switch (band) {
+	case IEEE80211_SCAN_BAND_2GHZ: return ("2.4 GHz");
+	case IEEE80211_SCAN_BAND_5GHZ: return ("5 GHz");
+	case IEEE80211_SCAN_BAND_6GHZ: return ("6 GHz");
+	default: return ("unknown band");
+	}
+}
+
+static const char *
+iowifi_security_name(uint8_t security)
+{
+	switch (security) {
+	case IEEE80211_SCAN_SECURITY_OPEN: return ("Open");
+	case IEEE80211_SCAN_SECURITY_WEP: return ("WEP");
+	case IEEE80211_SCAN_SECURITY_WPA: return ("WPA");
+	case IEEE80211_SCAN_SECURITY_WPA2: return ("WPA2");
+	case IEEE80211_SCAN_SECURITY_WPA3: return ("WPA3");
+	default: return ("Unknown");
+	}
+}
+
 static void
 list_scan(if_ctx *ctx)
 {
@@ -4060,6 +4097,11 @@ list_scan(if_ctx *ctx)
 		    sr->isr_ie_len, 24);
 		printbssidname((const struct ether_addr *)sr->isr_bssid);
 		printf("\n");
+		printf("\tPHY: %s, %s; Security: %s%s\n",
+		    iowifi_phy_name(sr->isr_iowifi_phy),
+		    iowifi_band_name(sr->isr_iowifi_band),
+		    iowifi_security_name(sr->isr_iowifi_security),
+		    sr->isr_iowifi_security_insecure ? " [INSECURE]" : "");
 		cp += sr->isr_len, len -= sr->isr_len;
 	} while (len >= (int)sizeof(struct ieee80211req_scan_result));
 }
