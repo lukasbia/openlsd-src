@@ -50,24 +50,35 @@ Review the parent [COPYRIGHT](../../COPYRIGHT) file and local component
 licenses before redistribution.
 
 
-## PCI user-process boundary
+## PCI user-process resource boundary
 
-The read-only PCI configuration broker and its wire/client ABI live in
-`IOBusPCIBrokerProtocol.h`, `IOBusPCIBrokerClient.h`, and
-`Support/pci/iobus_pci_broker.c`. It supports PCI enumeration and bounded
-configuration-register reads through MicroX IPC.
+The imported FreeBSD PCI character-device implementation now has an
+OpenLSD per-open BAR lease interface in `sys/pciio.h` and
+`Support/pci/pci_user.c`:
 
-The imported FreeBSD PCI character-device path now rejects raw BAR mappings
-(`PCIOCBARMMAP`) and BAR register operations (`PCIOCBARIO`) while a kernel
-driver is attached to the target PCI function. The check runs while the PCI
-topology lock is held, so NewBus attach/detach cannot race the individual
-operation. This is defense in depth for the legacy `/dev/pci` interface; it
-does not create a persistent device lease and does not grant user processes
-BAR access through the MicroX broker.
+- `PCIOCUSERLEASE` reserves one BAR resource for the lifetime of the
+  opening `/dev/pci` descriptor.
+- The lease records the owning NewBus device and resource. A NewBus busy
+  reference pins the device against detach/removal while the lease is held.
+- `PCIOCUSERBARIO` permits aligned, bounds-checked 1-, 2-, 4-, and 8-byte
+  reads; writes require an explicit write lease. Eight-byte I/O-port accesses
+  are rejected.
+- `PCIOCUSERUNLEASE` releases an individual lease. Closing the descriptor
+  releases all remaining leases.
+- A file is limited to 32 active leases.
+- Legacy raw BAR mapping and unleased BAR-I/O ioctls now fail with
+  `ENOTSUP`. Raw PCI configuration writes require `PRIV_DRIVER`.
 
-The resource-broker boundary is still incomplete. There is no per-open kernel
-lease handle, BAR lifetime/revocation tracking, DMA/IOMMU domain assignment,
-interrupt delivery, or hot-unplug cleanup. The current broker is therefore
-not sufficient to run Intel, Realtek, or other Wi-Fi drivers in user space.
-Do not treat the PCI configuration broker as a hardware-driver isolation
-framework.
+The user-space wrapper is `IOBusPCIResourceClient.h/.c`; on FreeBSD it is
+built as `libiobus_pci_resource.a` by the MicroX service Makefile. Driver
+services can use it to reserve and access a BAR without receiving a raw
+physical mapping. Give each driver service a distinct UID and grant only that
+identity the required `/dev/pci` read/write permission through devfs rules.
+The descriptor is per process and leases are not shared between opens.
+
+This is a bounded BAR-register access primitive, not yet a complete isolated
+driver environment. It does not provide DMA buffers, IOMMU domain assignment,
+interrupt/MSI/MSI-X delivery, device reset/firmware lifecycle, or safe
+concurrent shared-device arbitration. BAR accesses are synchronous ioctls and
+are not suitable for high-throughput data paths. Do not migrate Wi-Fi drivers
+or other DMA/interrupt-dependent drivers to user space yet.
