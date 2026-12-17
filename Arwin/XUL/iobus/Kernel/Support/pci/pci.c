@@ -382,6 +382,16 @@ SYSCTL_INT(_hw_pci, OID_AUTO, do_power_suspend, CTLFLAG_RWTUN,
     &pci_do_power_suspend, 1,
   "Transition from D0 -> D3 on suspend.");
 
+/*
+ * User-process BAR leases are opt-in.  Enabling this sysctl permits
+ * privileged administrators to delegate isolated, FLR-capable PCI
+ * functions to user-space services through /dev/pci.
+ */
+int pci_user_lease_enable = 0;
+SYSCTL_INT(_hw_pci, OID_AUTO, user_lease_enable, CTLFLAG_RWTUN,
+    &pci_user_lease_enable, 0,
+    "Enable per-open user-space PCI BAR leases");
+
 static int pci_do_msi = 1;
 SYSCTL_INT(_hw_pci, OID_AUTO, enable_msi, CTLFLAG_RWTUN, &pci_do_msi, 1,
     "Enable support for MSI interrupts");
