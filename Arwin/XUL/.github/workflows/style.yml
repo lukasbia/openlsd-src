@@ -6,7 +6,7 @@ on:
   pull_request: # maybe pull_request_target
     branches: [ main ]
     types: [ opened, reopened, edited, synchronize ]
-    paths: [ '**.S', '**.c', '**.cc', '**.cpp', '**.h', '**.hh', '**.hpp' ]
+    paths: [ 'Arwin/XUL/**/*.S', 'Arwin/XUL/**/*.c', 'Arwin/XUL/**/*.cc', 'Arwin/XUL/**/*.cpp', 'Arwin/XUL/**/*.h', 'Arwin/XUL/**/*.hh', 'Arwin/XUL/**/*.hpp' ]
 
 permissions:
   contents: read
@@ -33,4 +33,4 @@ jobs:
       - name: Run checker
         run: |
           sha=$(git rev-parse HEAD~${{ github.event.pull_request.commits }})
-          tools/build/checkstyle9.pl --github ${sha}..${{ github.event.pull_request.head.sha }}
+          Arwin/XUL/tools/build/checkstyle9.pl --github ${sha}..${{ github.event.pull_request.head.sha }}

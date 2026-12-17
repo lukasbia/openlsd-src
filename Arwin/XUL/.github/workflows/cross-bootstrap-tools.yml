@@ -12,6 +12,9 @@ permissions:
 
 jobs:
   build:
+    defaults:
+      run:
+        working-directory: Arwin/XUL
     name: ${{ matrix.target_arch }} ${{ matrix.os }} (${{ matrix.compiler }})
     runs-on: ${{ matrix.os }}
     strategy:
