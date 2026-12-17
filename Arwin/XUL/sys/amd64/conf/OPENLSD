@@ -33,6 +33,8 @@ device wlan_ccmp
 device wlan_gcmp
 device wlan_amrr
 nodevice ath, ath_hal, ath_rate_sample, ipw, iwi, iwn, malo, mwl, ral, wpi
+# Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
+nodevice iwm, rtwn, rtwn_pci, rtwn_usb, rsu, rum, run, uath, upgt, ural, urtw, zyd
 nodevice netmap
 
 # Graphics and display hardware
