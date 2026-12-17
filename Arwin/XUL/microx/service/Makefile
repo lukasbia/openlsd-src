@@ -8,6 +8,10 @@ INCLUDEDIR ?= $(PREFIX)/include
 all: libmicrox_service.a microx_supervisord iobus_pci_client
 ifeq ($(shell uname -s),FreeBSD)
 all: iobus_pci_broker libiobus_pci_resource.a iobus_pci_driver_exec
+test: test_pci_driver_exec_args
+
+test_pci_driver_exec_args: iobus_pci_driver_exec
+	sh tests/test_pci_driver_exec_args.sh ./iobus_pci_driver_exec
 endif
 
 example_echo_service: example_echo_service.c microx_service.c microx_service.h
