@@ -26,21 +26,46 @@ terminated.
 
 ## PCI BAR resource leases
 
-The FreeBSD-only `libiobus_pci_resource.a` library wraps the kernel's
-per-open PCI BAR lease ioctls. A driver service opens `/dev/pci`, reserves an
-unattached device BAR, performs bounded register reads/writes, and releases
-the lease. The kernel pins the NewBus device while a lease exists and
-automatically releases remaining leases when the descriptor closes.
+The FreeBSD kernel provides per-open BAR leases through `/dev/pci`. Only
+PCIe functions with supported Function Level Reset (FLR) can be leased. The
+kernel resets a function before granting and releasing the BAR, disables bus
+mastering, masks INTx/MSI/MSI-X, and pins the NewBus device while the lease is
+active. A failed release reset leaves the device pinned rather than returning
+potentially stale DMA state to a kernel driver.
 
-Use a separate UID for each driver service and grant that UID access to
-`/dev/pci` through a restrictive devfs rule. Do not share the same UID between
-unrelated drivers. The legacy PCI configuration write ioctl remains restricted
-to `PRIV_DRIVER`; the lease API does not grant that privilege.
+Enable the feature explicitly as administrator with
+`sysctl hw.pci.user_lease_enable=1`. It is disabled by default. The direct
+`libiobus_pci_resource.a` client is intended for privileged diagnostics.
+Normal driver services should use `IOBusPCIBrokerClient.h` over MicroX IPC;
+the broker owns the `/dev/pci` descriptor, and the driver receives only
+enumeration, configuration reads, BAR lease, and bounded register-I/O
+operations.
 
-This API is only for BAR register access. It does not provide DMA or
-interrupt/MSI/MSI-X isolation and is not enough to run a Wi-Fi driver outside
-the kernel. See `Arwin/XUL/iobus/Kernel/Support/pci/README.md` for its exact
-limits and the remaining work.
+Run one broker instance per driver service. Give each broker and its matching
+driver a distinct non-root UID/GID and a private socket directory owned by
+that identity. The broker starts as root, opens `/dev/pci`, then drops to the
+driver identity. MicroX authenticates peers by effective UID, so unrelated
+services must not share that UID. The driver does not need direct permission
+to open `/dev/pci`.
+
+Example broker record (replace paths and IDs; add a matching driver service
+under the same UID/GID):
+
+```text
+iobus-pci-intel 1337 /var/run/iobus/intel/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/intel/pci.sock 1337 1101 1101
+```
+
+The client API exposes `IOBusPCIBrokerLeaseBar()`,
+`IOBusPCIBrokerReadBar()`, `IOBusPCIBrokerWriteBar()`, and
+`IOBusPCIBrokerUnleaseBar()`. The kernel enforces lease ownership on the
+broker's descriptor. The driver never receives a BAR mapping or raw PCI
+configuration-write capability.
+
+This is still not a complete hardware-driver framework. It provides no DMA
+buffers or IOMMU domains, no user-space interrupt/MSI/MSI-X delivery, and no
+firmware or power-management lifecycle. DMA and interrupt-dependent drivers
+such as Wi-Fi must remain in the kernel until those facilities are
+implemented and tested.
 
 ## Service configuration
 
