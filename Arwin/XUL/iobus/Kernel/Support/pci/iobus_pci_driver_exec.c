@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <sys/capsicum.h>
 #include <sys/pciio.h>
+#include <sys/ioctl.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -26,7 +27,8 @@
 #include <unistd.h>
 
 static int
-parse_id(const char *text, unsigned long maximum, unsigned long *value)
+parse_number(const char *text, unsigned long maximum, int allow_zero,
+    unsigned long *value)
 {
     const unsigned char *p;
     char *end;
@@ -40,16 +42,24 @@ parse_id(const char *text, unsigned long maximum, unsigned long *value)
     }
     errno = 0;
     number = strtoul(text, &end, 10);
-    if (errno != 0 || *end != '\0' || number == 0 || number > maximum)
+    if (errno != 0 || *end != '\0' || number > maximum ||
+        (!allow_zero && number == 0))
         return -1;
     *value = number;
     return 0;
+}
+
+static int
+parse_id(const char *text, unsigned long maximum, unsigned long *value)
+{
+    return parse_number(text, maximum, 0, value);
 }
 
 int
 main(int argc, char **argv)
 {
     struct stat device_stat;
+    struct pci_user_bind bind_request;
     cap_ioctl_t allowed_ioctls[] = {
         PCIOCGETCONF,
         PCIOCREAD,
@@ -57,15 +67,25 @@ main(int argc, char **argv)
         PCIOCUSERUNLEASE,
         PCIOCUSERBARIO
     };
-    unsigned long uid_value, gid_value;
+    unsigned long uid_value, gid_value, domain_value, bus_value;
+    unsigned long device_value, function_value, bar_mask_value;
     uid_t target_uid;
     gid_t target_gid;
+    char domain_text[16], bus_text[4], device_text[4];
+    char function_text[4], bar_mask_text[4];
     int pci_fd, saved;
 
-    if (argc < 4 ||
-        parse_id(argv[1], (unsigned long)(uid_t)-1, &uid_value) < 0 ||
-        parse_id(argv[2], (unsigned long)(gid_t)-1, &gid_value) < 0) {
-        fprintf(stderr, "usage: %s UID GID DRIVER [ARG ...]\n", argv[0]);
+    if (argc < 9 ||
+        parse_id(argv[1], UINT32_MAX, &uid_value) < 0 ||
+        parse_id(argv[2], UINT32_MAX, &gid_value) < 0 ||
+        parse_number(argv[3], UINT32_MAX, 1, &domain_value) < 0 ||
+        parse_number(argv[4], UINT8_MAX, 1, &bus_value) < 0 ||
+        parse_number(argv[5], 31, 1, &device_value) < 0 ||
+        parse_number(argv[6], 7, 1, &function_value) < 0 ||
+        parse_number(argv[7], 0x3f, 0, &bar_mask_value) < 0) {
+        fprintf(stderr,
+            "usage: %s UID GID DOMAIN BUS DEVICE FUNCTION BAR_MASK DRIVER [ARG ...]\n",
+            argv[0]);
         return 64;
     }
     if (geteuid() != 0) {
@@ -115,6 +135,24 @@ main(int argc, char **argv)
     }
 
     /*
+     * Bind this open file to the requested PCI function and BAR mask before
+     * the service identity is applied.  The binding ioctl is deliberately
+     * excluded from the delegated descriptor's later ioctl allowlist.
+     */
+    memset(&bind_request, 0, sizeof(bind_request));
+    bind_request.pub_sel.pc_domain = (uint32_t)domain_value;
+    bind_request.pub_sel.pc_bus = (uint8_t)bus_value;
+    bind_request.pub_sel.pc_dev = (uint8_t)device_value;
+    bind_request.pub_sel.pc_func = (uint8_t)function_value;
+    bind_request.pub_uid = (uint32_t)target_uid;
+    bind_request.pub_bar_mask = (uint32_t)bar_mask_value;
+    if (ioctl(3, PCIOCUSERBIND, &bind_request) < 0) {
+        perror("bind /dev/pci to driver device");
+        close(3);
+        return 1;
+    }
+
+    /*
      * Restrict the inherited descriptor to the exact discovery and leased
      * BAR operations used by IOBusPCIResourceClient.  In particular, raw
      * PCI configuration writes and legacy BAR mappings are not delegated.
@@ -128,8 +166,18 @@ main(int argc, char **argv)
 
     /* Do not pass unrelated descriptors into the unprivileged driver. */
     closefrom(4);
-    if (setenv("IOBUS_PCI_FD", "3", 1) < 0) {
-        perror("set IOBus descriptor environment");
+    (void)snprintf(domain_text, sizeof(domain_text), "%lu", domain_value);
+    (void)snprintf(bus_text, sizeof(bus_text), "%lu", bus_value);
+    (void)snprintf(device_text, sizeof(device_text), "%lu", device_value);
+    (void)snprintf(function_text, sizeof(function_text), "%lu", function_value);
+    (void)snprintf(bar_mask_text, sizeof(bar_mask_text), "%lu", bar_mask_value);
+    if (setenv("IOBUS_PCI_FD", "3", 1) < 0 ||
+        setenv("IOBUS_PCI_DOMAIN", domain_text, 1) < 0 ||
+        setenv("IOBUS_PCI_BUS", bus_text, 1) < 0 ||
+        setenv("IOBUS_PCI_DEVICE", device_text, 1) < 0 ||
+        setenv("IOBUS_PCI_FUNCTION", function_text, 1) < 0 ||
+        setenv("IOBUS_PCI_BAR_MASK", bar_mask_text, 1) < 0) {
+        perror("set IOBus descriptor policy environment");
         close(3);
         return 1;
     }
@@ -146,7 +194,7 @@ main(int argc, char **argv)
         return 1;
     }
 
-    execv(argv[3], &argv[3]);
+    execv(argv[8], &argv[8]);
     perror("exec user-space driver");
     return 127;
 }
