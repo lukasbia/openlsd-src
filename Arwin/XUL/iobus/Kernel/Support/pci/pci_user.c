@@ -225,9 +225,16 @@ pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 	 * FLR cannot complete, retain the resource and busy reference so no
 	 * kernel driver can inherit potentially stale DMA descriptors.
 	 */
-	error = pci_user_reset_device(lease->dev);
-	if (error != 0)
-		return (error);
+	/*
+	 * Reset only when releasing the final BAR lease.  Resetting between
+	 * BAR releases would invalidate registers still owned by another
+	 * lease from this driver.
+	 */
+	if (!pci_user_device_has_other_active_lease(lease)) {
+		error = pci_user_reset_device(lease->dev);
+		if (error != 0)
+			return (error);
+	}
 	error = bus_release_resource(lease->dev, lease->type, lease->rid,
 	    lease->resource);
 	if (error != 0)
@@ -314,6 +321,18 @@ pci_user_device_has_active_lease(device_t dev)
 
 	TAILQ_FOREACH(lease, &pci_user_active_leases, active_link) {
 		if (lease->dev == dev)
+			return (true);
+	}
+	return (false);
+}
+
+static bool
+pci_user_device_has_other_active_lease(struct pci_user_bar_lease *current)
+{
+	struct pci_user_bar_lease *lease;
+
+	TAILQ_FOREACH(lease, &pci_user_active_leases, active_link) {
+		if (lease != current && lease->dev == current->dev)
 			return (true);
 	}
 	return (false);
@@ -609,17 +628,19 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 
 	/* Hold the NewBus device alive until this file releases the lease. */
 	device_busy(pcidev);
-	error = pci_user_reset_device(pcidev);
-	if (error != 0) {
-		device_printf(pcidev,
-		    "unable to reset device for user BAR lease; device quarantined\n");
-		/*
-		 * The device may still be bus mastering or have pending
-		 * transactions.  Keep the busy reference and an inspectable record.
-		 */
-		pci_user_quarantine_device_leases(pcidev);
-		pci_user_quarantine_lease(lease);
-		return (error);
+	if (!pci_user_device_has_active_lease(pcidev)) {
+		error = pci_user_reset_device(pcidev);
+		if (error != 0) {
+			device_printf(pcidev,
+			    "unable to reset device for user BAR lease; device quarantined\\n");
+			/*
+			 * The device may still be bus mastering or have pending
+			 * transactions.  Keep the busy reference and an inspectable record.
+			 */
+			pci_user_quarantine_device_leases(pcidev);
+			pci_user_quarantine_lease(lease);
+			return (error);
+		}
 	}
 	if (!pci_bar_enabled(pcidev, pm)) {
 		device_unbusy(pcidev);
