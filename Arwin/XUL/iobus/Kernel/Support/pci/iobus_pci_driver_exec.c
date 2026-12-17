@@ -89,6 +89,10 @@ main(int argc, char **argv)
             argv[0]);
         return 64;
     }
+    if (argv[8][0] != '/') {
+        fprintf(stderr, "driver executable path must be absolute\\n");
+        return 64;
+    }
     if (geteuid() != 0) {
         fprintf(stderr, "iobus_pci_driver_exec must start as root\n");
         return 1;
