@@ -381,8 +381,10 @@ static int
 pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 {
 	struct pci_user_file *other;
+	struct pci_map *pm;
 	device_t pcidev;
 	uid_t target_uid;
+	int bar;
 
 	if (file->policy_bound || file->lease_count != 0)
 		return (EBUSY);
@@ -405,6 +407,15 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
+	for (bar = 0; bar < 6; bar++) {
+		if ((request->pub_bar_mask & (1U << bar)) == 0)
+			continue;
+		pm = pci_find_bar(pcidev, PCIR_BAR(bar));
+		if (pm == NULL ||
+		    pm->pm_size >= sizeof(pci_addr_t) * NBBIT ||
+		    !pci_bar_enabled(pcidev, pm))
+			return (EINVAL);
+	}
 
 	TAILQ_FOREACH(other, &pci_user_bound_files, bound_link) {
 		if (other->policy_bound &&
