@@ -187,9 +187,18 @@ SYSCTL_PROC(_hw_pci, OID_AUTO, user_lease_quarantine_count,
     "Number of PCI BAR leases retained after failed reset or rollback");
 
 struct pci_user_file {
+	TAILQ_ENTRY(pci_user_file) bound_link;
 	struct pci_user_bar_lease_head leases;
 	u_int lease_count;
+	uid_t bound_uid;
+	struct pcisel bound_sel;
+	uint32_t bound_bar_mask;
+	bool policy_bound;
 };
+
+TAILQ_HEAD(pci_user_bound_file_head, pci_user_file);
+static struct pci_user_bound_file_head pci_user_bound_files =
+    TAILQ_HEAD_INITIALIZER(pci_user_bound_files);
 
 static uint64_t pci_user_next_lease_id = 1;
 
