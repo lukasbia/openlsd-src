@@ -309,6 +309,8 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
     if (pid < 0) return -1;
     if (pid == 0) {
         char *const fallback[] = { (char *)spec->program, NULL };
+        if (setpgid(0, 0) < 0)
+            _exit(126);
         if (spec->drop_privileges) {
             gid_t groups[1];
             groups[0] = spec->run_gid;
@@ -321,6 +323,17 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
         }
         execv(spec->program, spec->argv ? spec->argv : fallback);
         _exit(127);
+    }
+    /*
+     * Put the child and all of its descendants in a dedicated process group.
+     * The child also calls setpgid() to close the fork/exec race.
+     */
+    if (setpgid(pid, pid) < 0 && errno != EACCES && errno != ESRCH) {
+        int saved = errno;
+        (void)kill(pid, SIGKILL);
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+        errno = saved;
+        return -1;
     }
     state->pid = pid;
     return 0;
@@ -409,6 +422,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
             p = waitpid(states[i].pid, &status, WNOHANG);
             if (p == states[i].pid) {
+                /* Kill any workers left behind by a crashed service process. */
+                (void)kill(-states[i].pid, SIGKILL);
                 states[i].pid = 0;
                 cleanup_service_socket(&specs[i]);
                 states[i].next_start = now;
@@ -416,7 +431,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
         }
     }
-    for (i = 0; i < count; i++) if (states[i].pid > 0) (void)kill(states[i].pid, SIGTERM);
+    for (i = 0; i < count; i++) if (states[i].pid > 0)
+        (void)kill(-states[i].pid, SIGTERM);
     {
         unsigned waited;
         for (waited = 0; waited < 2000; waited += 50) {
@@ -430,7 +446,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             { struct timespec pause = { .tv_sec = 0, .tv_nsec = 50000000L }; (void)nanosleep(&pause, NULL); }
         }
         for (i = 0; i < count; i++) if (states[i].pid > 0) {
-            (void)kill(states[i].pid, SIGKILL);
+            (void)kill(-states[i].pid, SIGKILL);
             while (waitpid(states[i].pid, NULL, 0) < 0 && errno == EINTR) {}
         }
     }
