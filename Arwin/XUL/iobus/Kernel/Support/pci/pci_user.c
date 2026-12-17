@@ -144,6 +144,7 @@ struct pci_user_bar_lease {
 	device_t dev;
 	struct pci_user_file *owner;
 	bool active;
+	bool in_file;
 	struct resource *resource;
 	int type;
 	int rid;
@@ -208,6 +209,7 @@ static struct pci_user_bound_file_head pci_user_bound_files =
 static uint64_t pci_user_next_lease_id = 1;
 
 static void pci_user_quarantine_lease(struct pci_user_bar_lease *lease);
+static void pci_user_quarantine_device_leases(device_t dev);
 
 static int
 pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
@@ -239,25 +241,28 @@ static void
 pci_user_file_dtor(void *arg)
 {
 	struct pci_user_file *file = arg;
-	struct pci_user_bar_lease *lease, *next;
+	struct pci_user_bar_lease *lease;
 
 	bus_topo_lock();
 	if (file->policy_bound) {
 		TAILQ_REMOVE(&pci_user_bound_files, file, bound_link);
 		file->policy_bound = false;
 	}
-	TAILQ_FOREACH_SAFE(lease, &file->leases, link, next) {
+	while ((lease = TAILQ_FIRST(&file->leases)) != NULL) {
 		TAILQ_REMOVE(&file->leases, lease, link);
 		file->lease_count--;
+		lease->in_file = false;
 		if (pci_user_release_bar_lease(lease) != 0) {
 			device_printf(lease->dev,
-			    "failed to release user PCI BAR lease; device quarantined\n");
+			    "failed to release user PCI BAR lease; device quarantined\\n");
 			/*
-			 * Keep the resource, device busy reference, and lease metadata.
-			 * Dropping the record here would make the reservation impossible
-			 * to inspect or recover without rebooting.
+			 * A failed reset makes every outstanding BAR lease for this
+			 * function unsafe.  Quarantine them together and invalidate
+			 * their per-open lease identifiers.
 			 */
-			pci_user_quarantine_lease(lease);
+			pci_user_quarantine_device_leases(lease->dev);
+			if (!lease->active)
+				pci_user_quarantine_lease(lease);
 		}
 	}
 	bus_topo_unlock();
@@ -320,11 +325,27 @@ pci_user_device_leased_by_other(struct pci_user_file *file, device_t dev)
 static void
 pci_user_quarantine_lease(struct pci_user_bar_lease *lease)
 {
+	if (lease->in_file) {
+		TAILQ_REMOVE(&lease->owner->leases, lease, link);
+		lease->owner->lease_count--;
+		lease->in_file = false;
+	}
 	if (lease->active) {
 		TAILQ_REMOVE(&pci_user_active_leases, lease, active_link);
 		lease->active = false;
 	}
 	TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
+}
+
+static void
+pci_user_quarantine_device_leases(device_t dev)
+{
+	struct pci_user_bar_lease *lease, *next;
+
+	TAILQ_FOREACH_SAFE(lease, &pci_user_active_leases, active_link, next) {
+		if (lease->dev == dev)
+			pci_user_quarantine_lease(lease);
+	}
 }
 
 static bool
