@@ -45,8 +45,14 @@ static int
 parse_id(const char *text, unsigned long max, unsigned long *value)
 {
     char *end;
+    const unsigned char *cursor;
     unsigned long parsed;
 
+    if (text == NULL || text[0] == '\0')
+        return -1;
+    for (cursor = (const unsigned char *)text; *cursor != '\0'; cursor++)
+        if (*cursor < '0' || *cursor > '9')
+            return -1;
     errno = 0;
     parsed = strtoul(text, &end, 10);
     if (errno != 0 || text[0] == '\0' || *end != '\0' || parsed > max)
