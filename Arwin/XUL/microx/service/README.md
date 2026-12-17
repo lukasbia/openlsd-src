@@ -39,7 +39,8 @@ the service UID/GID. Create a private directory for each service and set its
 ownership before enabling it. The socket itself is created with mode 0600.
 
 To enable the boot-time rc service, install the supervisor and rc script, place
-the service table at `/etc/microx/services.conf`, then set
+copy `/etc/microx/services.conf.example` to `/etc/microx/services.conf`, edit
+that service table, then set
 `microx_enable="YES"` in `/etc/rc.conf`. The rc service starts the supervisor
 through `/usr/sbin/daemon`; SIGTERM/SIGINT are forwarded by the supervisor to
 its child services during shutdown. It is disabled by default.
