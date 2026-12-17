@@ -39,6 +39,7 @@
 #include <sys/kernel.h>
 #include <sys/mman.h>
 #include <sys/proc.h>
+#include <sys/priv.h>
 #include <sys/queue.h>
 #include <sys/rwlock.h>
 #include <sys/sglist.h>
@@ -291,6 +292,8 @@ pci_user_access_bar(struct pci_user_file *file,
 	if (request->pubi_op == PCIBARIO_WRITE &&
 	    (lease->flags & PCI_USER_LEASE_WRITE) == 0)
 		return (EPERM);
+	if (request->pubi_width == 8 && lease->type == SYS_RES_IOPORT)
+		return (EINVAL);
 
 	switch (request->pubi_width) {
 	case 1:
@@ -1208,6 +1211,21 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 		default:
 			return (EPERM);
 		}
+	}
+
+	/*
+	 * A writable /dev/pci descriptor may be delegated to a driver service
+	 * for leased BAR access, but raw PCI configuration writes remain a
+	 * low-level driver privilege.
+	 */
+	if (cmd == PCIOCWRITE
+#ifdef PRE7_COMPAT
+	    || cmd == PCIOCWRITE_FREEBSD6
+#endif
+	    ) {
+		error = priv_check(td, PRIV_DRIVER);
+		if (error != 0)
+			return (error);
 	}
 
 	/*
