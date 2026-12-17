@@ -221,7 +221,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
     socklen_t len;
     struct stat st;
     int listener, client, saved;
-    struct sigaction sa;
+    struct sigaction sa, old_int, old_term;
+    int have_int = 0;
     if (endpoint == 0 || handler == NULL) { errno = EINVAL; return -1; }
     if (make_address(path, &sun, &len) < 0) return -1;
     if (lstat(path, &st) == 0) { errno = EADDRINUSE; return -1; }
@@ -237,8 +238,14 @@ microx_service_serve(const char *path, uint32_t endpoint,
     sa.sa_handler = service_stop_handler;
     sigemptyset(&sa.sa_mask);
     service_stop = 0;
-    if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
+    if (sigaction(SIGINT, &sa, &old_int) < 0) {
         saved = errno; close(listener); unlink(path); errno = saved; return -1;
+    }
+    have_int = 1;
+    if (sigaction(SIGTERM, &sa, &old_term) < 0) {
+        saved = errno;
+        (void)sigaction(SIGINT, &old_int, NULL);
+        close(listener); unlink(path); errno = saved; return -1;
     }
     for (;;) {
         client = accept(listener, NULL, NULL);
@@ -250,6 +257,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
             saved = errno;
             close(listener);
             unlink(path);
+            if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
+            (void)sigaction(SIGTERM, &old_term, NULL);
             errno = saved;
             return -1;
         }
@@ -259,6 +268,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
     }
     close(listener);
     unlink(path);
+    if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
+    (void)sigaction(SIGTERM, &old_term, NULL);
     return 0;
 }
 
@@ -365,7 +376,7 @@ int
 microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
 {
     struct child_state *states;
-    struct sigaction sa;
+    struct sigaction sa, old_int, old_term;
     size_t i;
     int status, failed = 0, failure_errno = 0;
     struct timespec now, delay = { .tv_sec = 0, .tv_nsec = 100000000L };
@@ -374,7 +385,14 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     if (!states) return -1;
     memset(&sa, 0, sizeof(sa)); sa.sa_handler = stop_handler; sigemptyset(&sa.sa_mask);
     supervisor_stop = 0;
-    if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) { free(states); return -1; }
+    if (sigaction(SIGINT, &sa, &old_int) < 0) { free(states); return -1; }
+    if (sigaction(SIGTERM, &sa, &old_term) < 0) {
+        int saved = errno;
+        (void)sigaction(SIGINT, &old_int, NULL);
+        free(states);
+        errno = saved;
+        return -1;
+    }
     /* Validate the entire table before starting any child process. */
     for (i = 0; i < count; i++) {
         size_t j;
@@ -469,6 +487,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     }
     for (i = 0; i < count; i++)
         cleanup_service_socket(&specs[i]);
+    (void)sigaction(SIGINT, &old_int, NULL);
+    (void)sigaction(SIGTERM, &old_term, NULL);
     free(states);
     if (failed) { errno = failure_errno ? failure_errno : ECHILD; return -1; }
     return 0;
