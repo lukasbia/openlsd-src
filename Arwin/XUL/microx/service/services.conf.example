@@ -4,3 +4,4 @@
 #
 # name endpoint socket-path uid gid program [arg ...]
 # echo 1 /var/run/microx/echo/endpoint.sock 1001 1001 /usr/local/libexec/microx/echo /var/run/microx/echo/endpoint.sock 1
+\n# Optional FreeBSD PCI configuration broker. Create /var/run/iobus owned\n# by the dedicated iobus UID/GID (1002 here), mode 0750. Keep the supervisor\n# root-owned; the broker opens /dev/pci then drops to the service identity.\n# iobus-pci 1337 /var/run/iobus/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/pci.sock 1337 1002 1002\n

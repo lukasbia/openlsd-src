@@ -48,3 +48,4 @@ are implemented and tested.
 Retain all applicable FreeBSD and third-party notices in imported files.
 Review the parent [COPYRIGHT](../../COPYRIGHT) file and local component
 licenses before redistribution.
+\n\n## PCI user-process boundary\n\nThe initial read-only PCI configuration broker and its wire/client ABI live in `IOBusPCIBrokerProtocol.h`, `IOBusPCIBrokerClient.h`, and `Support/pci/iobus_pci_broker.c`. It supports PCI enumeration and bounded configuration-register reads through MicroX IPC. It is not a kernel resource broker: BAR mapping, DMA/IOMMU ownership, interrupt delivery, kernel-driver detach, and revocation are not implemented. Do not move a hardware driver to user space until those resource APIs exist.\n
