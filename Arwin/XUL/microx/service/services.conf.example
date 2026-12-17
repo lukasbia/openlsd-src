@@ -12,7 +12,7 @@
 # ioctls, drops credentials, and execs the driver. Use a unique UID/GID for
 # each driver service and a private socket directory owned by that user.
 #
-# Launcher arguments:
+# Launcher arguments (numeric fields are decimal; BAR_MASK bit N allows BAR N):
 #   UID GID DOMAIN BUS DEVICE FUNCTION BAR_MASK DRIVER [ARG ...]
 # Replace the example BDF and BAR mask with the assigned hardware function.
 #
