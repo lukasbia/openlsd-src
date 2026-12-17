@@ -54,7 +54,8 @@ struct IOWifi7090Device {
 /*
  * A chipset backend must perform exact device/revision matching in probe().
  * Vendor-family recognition alone never authorizes hardware attachment.
- * probe() must be side-effect-free and must not claim unsupported revisions.
+ * probe() must be side-effect-free, return zero only for an exact supported
+ * device/revision/interface match, and reject every unsupported combination.
  *
  * Callbacks execute in the kernel. Backends must obey the bus frontend's
  * context rules and must not sleep from interrupt context. The frontend must
@@ -79,6 +80,7 @@ struct IOWifi7090Backend {
 /* Backend registration is normally performed during module load. */
 int IOWifi7090BackendRegister(const struct IOWifi7090Backend *);
 int IOWifi7090BackendUnregister(const struct IOWifi7090Backend *);
+/* Returns zero only when a registered chipset backend accepts the device. */
 int IOWifi7090Probe(const struct IOWifi7090Device *);
 
 /* Bus-neutral vendor-family recognition. Exact matching belongs to probe(). */
