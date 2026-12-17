@@ -14,5 +14,14 @@ int IOBusPCIBrokerEnumerate(const char *socket_path, uint32_t offset,
 int IOBusPCIBrokerReadConfig(const char *socket_path, uint32_t domain,
     uint8_t bus, uint8_t device, uint8_t function, uint16_t reg,
     uint8_t width, uint32_t *value, int timeout_ms);
+int IOBusPCIBrokerLeaseBar(const char *socket_path, uint32_t domain,
+    uint8_t bus, uint8_t device, uint8_t function, uint32_t bar,
+    int write_access, uint64_t *lease_id, uint64_t *length, int timeout_ms);
+int IOBusPCIBrokerUnleaseBar(const char *socket_path, uint64_t lease_id,
+    int timeout_ms);
+int IOBusPCIBrokerReadBar(const char *socket_path, uint64_t lease_id,
+    uint64_t offset, uint32_t width, uint64_t *value, int timeout_ms);
+int IOBusPCIBrokerWriteBar(const char *socket_path, uint64_t lease_id,
+    uint64_t offset, uint32_t width, uint64_t value, int timeout_ms);
 
 #endif
