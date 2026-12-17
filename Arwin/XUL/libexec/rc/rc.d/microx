@@ -3,8 +3,7 @@
 # OpenLSD microx user-space service supervisor.
 #
 # PROVIDE: microx
-# REQUIRE: LOGIN
-# BEFORE: DAEMON
+# REQUIRE: FILESYSTEMS
 # KEYWORD: shutdown
 
 . /etc/rc.subr

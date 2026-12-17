@@ -75,7 +75,8 @@ CONFS=	DAEMON \
 	ugidfw \
 	var \
 	var_run \
-	watchdogd
+	watchdogd \
+	microx
 
 # Groups for files which don't go in -rc, or which depend on src.conf knobs.
 

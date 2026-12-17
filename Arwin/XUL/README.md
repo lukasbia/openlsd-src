@@ -13,7 +13,7 @@ validation before they can be treated as a supported OpenLSD system.
 
 | Path | Purpose | Status |
 | --- | --- | --- |
-| [Lora/](Lora/README.md) | Selected kernel services: scheduling, process/thread facilities, VM, and IPC | Curated source grouping; not a drop-in Mach implementation |
+| [microx/](microx/README.md) | Selected kernel services: scheduling, process/thread facilities, VM, and IPC | Curated source grouping; not a drop-in Mach implementation |
 | [iobus/](iobus/README.md) | Device/driver infrastructure and I/O Bus interface scaffolding | Partial organization and declarations; integration remains |
 
 ## Upstream source map
@@ -37,7 +37,7 @@ without replacing their original locations here.
 
 The Makefiles in this directory are inherited from the FreeBSD source tree.
 Their targets and variables retain upstream semantics. A successful upstream
-build is not evidence that Lora, I/O Bus, or the OpenLSD system integration is
+build is not evidence that microx, I/O Bus, or the OpenLSD system integration is
 complete. Before changing build logic, identify the intended host/target pair,
 compiler and linker versions, kernel configuration, and required source
 dependencies. Record reproducible commands and test results with changes.

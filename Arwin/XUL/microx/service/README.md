@@ -1,33 +1,60 @@
 # microx user-space service IPC
 
 This directory contains the user-process IPC/RPC runtime for microx. Each
-service runs in its own operating-system process and communicates over a local
+service runs in its own OS process and communicates over a local
 AF_UNIX SOCK_SEQPACKET endpoint. The supervisor monitors child processes and
-restarts failed services according to their configured restart limits.
+restarts failed services.
 
-## Build and test
+## Build
 
-- `make` builds `libmicrox_service.a` and the `microx_supervisord` runner.
+On a FreeBSD XUL build, `libexec/microx` builds and installs
+`/usr/sbin/microx_supervisord`. The portable makefile here also supports
+building the library, runner, echo example, and tests:
+
+- `make` builds `libmicrox_service.a` and `microx_supervisord`.
 - `make example_echo_service` builds the sample service.
 - `make test` builds and runs the transport and supervisor tests.
 - `make clean` removes generated artifacts.
 
-The implementation uses POSIX process and socket APIs available on FreeBSD and
-Linux.
+## Service configuration
 
-## Run a supervised service
+The supervisor accepts a root-owned, non-group/world-writable configuration
+file with `-c`. It is intentionally a simple whitespace-delimited format, not
+a shell script:
 
-Build the runner and sample service. Create a private runtime directory owned by UID/GID 1001 first, then run as root for UID/GID isolation:
-
-```sh
-./microx_supervisord echo 1 /var/run/microx/echo.sock --uid 1001 --gid 1001 ./example_echo_service /var/run/microx/echo.sock 1
+```text
+# name endpoint socket-path uid gid program [arg ...]
+echo 1 /var/run/microx/echo/endpoint.sock 1001 1001 /usr/local/libexec/microx/echo /var/run/microx/echo/endpoint.sock 1
 ```
 
-Create a private, service-owned runtime directory before starting the runner.
-The runner supervises one configured process. The library API
-`microx_supervisor_run()` accepts up to 64 service specifications for an
-embedding supervisor. Send SIGINT or SIGTERM to stop the runner. Service
-arguments after the executable path are passed to that executable.
+Use `-` for both UID and GID to retain the supervisor's credentials. Quoting,
+variable expansion, and whitespace inside a field are not supported. The
+parser rejects malformed records, more than 64 services, more than 128 fields
+per record, and configuration files that are not regular files owned by the
+effective user or are writable by group/other. All service records are loaded
+and validated before the supervisor starts any child.
+
+Each service's socket parent directory must already exist and be writable by
+the service UID/GID. Create a private directory for each service and set its
+ownership before enabling it. The socket itself is created with mode 0600.
+
+To enable the boot-time rc service, install the supervisor and rc script, place
+the service table at `/etc/microx/services.conf`, then set
+`microx_enable="YES"` in `/etc/rc.conf`. The rc service starts the supervisor
+through `/usr/sbin/daemon`; SIGTERM/SIGINT are forwarded by the supervisor to
+its child services during shutdown. It is disabled by default.
+
+## Run one service manually
+
+The original single-service command line remains supported:
+
+```sh
+./microx_supervisord echo 1 /var/run/microx/echo/endpoint.sock --uid 1001 --gid 1001 ./example_echo_service /var/run/microx/echo/endpoint.sock 1
+```
+
+The library API `microx_supervisor_run()` accepts up to 64 service
+specifications for an embedding supervisor. The command-line defaults are a
+250 ms restart delay and ten restarts per service.
 
 ## Service process and wire protocol
 
@@ -45,26 +72,26 @@ connection; the service handles requests serially.
 The supervisor uses fork/exec and waitpid, removes stale socket paths after
 service exit, and restarts a process after a configurable delay. A nonzero
 restart limit bounds the number of restarts; zero means unlimited restarts.
-The command-line runner defaults to ten restarts.
-SIGINT/SIGTERM causes the supervisor to terminate its children.
+The command-line runner defaults to ten restarts. A service may be launched
+under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
+The IPC server authenticates local peers and accepts only clients with the
+same effective UID as the service. This is a same-UID boundary, not a
+per-client capability or fine-grained ACL system.
 
-The socket is created with mode 0600. Run services under distinct OS accounts
-and grant only the filesystem/device permissions they need. The endpoint number
-is a routing identifier, not a cryptographic capability. This implementation
-does not yet drop privileges, enforce per-client credential ACLs, provide
-health-check RPCs, or recover durable service state. Service handlers must
-validate operation-specific payloads and make restart recovery idempotent.
+Handlers must validate operation-specific payloads and make restart recovery
+idempotent. Health-check RPCs and durable service-state recovery are not
+provided.
 
 ## Fault boundary
 
 A service process crash is isolated from unrelated processes; the supervisor
-can restart it without restarting those other services. This does not isolate
-arbitrary kernel source files. The existing kern/, vm/, and kernel IPC code
-still execute in the kernel address space. Scheduler, interrupt, core VM, and
-kernel IPC failures can still panic or corrupt the kernel. The runtime is not
-wired into boot, and no BSD kernel component has been migrated out of the
-kernel. System-level isolation requires migrating services one by one and
-replacing their in-kernel implementations with tested RPC contracts.
+can restart it without restarting those other services. The boot-time rc
+integration starts the supervisor, but does not itself migrate existing BSD
+kernel components into user space. The existing kern/, vm/, and kernel IPC
+code still execute in the kernel address space. Scheduler, interrupt, core VM,
+and kernel IPC failures can still panic or corrupt the kernel. System-level
+isolation requires migrating eligible services one by one and replacing their
+in-kernel implementations with tested RPC contracts.
 
 ## Modification and licensing notice
 
