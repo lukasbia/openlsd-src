@@ -214,6 +214,8 @@ static uint64_t pci_user_next_lease_id = 1;
 
 static void pci_user_quarantine_lease(struct pci_user_bar_lease *lease);
 static void pci_user_quarantine_device_leases(device_t dev);
+static bool pci_user_device_has_other_active_lease(
+    struct pci_user_bar_lease *current);
 
 static int
 pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
