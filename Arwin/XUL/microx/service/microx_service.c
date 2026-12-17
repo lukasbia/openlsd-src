@@ -41,7 +41,9 @@
 #define MX_MAX_SERVICES 64
 
 static volatile sig_atomic_t supervisor_stop;
+static volatile sig_atomic_t service_stop;
 static void stop_handler(int signo) { (void)signo; supervisor_stop = 1; }
+static void service_stop_handler(int signo) { (void)signo; service_stop = 1; }
 static void put16(unsigned char *p, uint16_t v) { p[0]=(unsigned char)(v>>8); p[1]=(unsigned char)v; }
 static void put32(unsigned char *p, uint32_t v) { p[0]=(unsigned char)(v>>24); p[1]=(unsigned char)(v>>16); p[2]=(unsigned char)(v>>8); p[3]=(unsigned char)v; }
 static void put64(unsigned char *p, uint64_t v) { put32(p,(uint32_t)(v>>32)); put32(p+4,(uint32_t)v); }
@@ -202,6 +204,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
     socklen_t len;
     struct stat st;
     int listener, client, saved;
+    struct sigaction sa;
     if (endpoint == 0 || handler == NULL) { errno = EINVAL; return -1; }
     if (make_address(path, &sun, &len) < 0) return -1;
     if (lstat(path, &st) == 0) { errno = EADDRINUSE; return -1; }
@@ -212,13 +215,32 @@ microx_service_serve(const char *path, uint32_t endpoint,
         chmod(path, MICROX_IPC_DEFAULT_MODE) < 0 || listen(listener, MX_BACKLOG) < 0) {
         saved = errno; close(listener); unlink(path); errno = saved; return -1;
     }
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = service_stop_handler;
+    sigemptyset(&sa.sa_mask);
+    service_stop = 0;
+    if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
+        saved = errno; close(listener); unlink(path); errno = saved; return -1;
+    }
     for (;;) {
         client = accept(listener, NULL, NULL);
-        if (client < 0) { if (errno == EINTR) continue; break; }
+        if (client < 0) {
+            if (errno == EINTR && !service_stop)
+                continue;
+            if (service_stop)
+                break;
+            saved = errno;
+            close(listener);
+            unlink(path);
+            errno = saved;
+            return -1;
+        }
         (void)handle_client(client, endpoint, handler, context);
         close(client);
     }
-    saved = errno; close(listener); unlink(path); errno = saved; return -1;
+    close(listener);
+    unlink(path);
+    return 0;
 }
 
 int
