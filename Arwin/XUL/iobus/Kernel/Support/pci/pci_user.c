@@ -651,7 +651,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		error = pci_user_release_bar_lease(lease);
 		if (error != 0) {
 			device_printf(pcidev,
-			    "failed to roll back disabled user BAR; device quarantined\\n");
+			    "failed to roll back disabled user BAR; device quarantined\n");
 			pci_user_quarantine_device_leases(pcidev);
 		}
 		return (ENXIO);
