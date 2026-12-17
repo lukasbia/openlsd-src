@@ -111,6 +111,8 @@ struct pci_conf_io32 {
 #define	PCIOCGETCONF32	_IOC_NEWTYPE(PCIOCGETCONF, struct pci_conf_io32)
 #endif
 
+#define PCI_USER_MAX_LEASES	32
+
 /*
  * This is the user interface to PCI configuration space.
  */
@@ -142,18 +144,23 @@ TAILQ_HEAD(pci_user_bar_lease_head, pci_user_bar_lease);
 
 struct pci_user_file {
 	struct pci_user_bar_lease_head leases;
+	u_int lease_count;
 };
 
 static uint64_t pci_user_next_lease_id = 1;
 
-static void
+static int
 pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 {
+	int error;
 
-	bus_release_resource(lease->dev, lease->type, lease->rid,
+	error = bus_release_resource(lease->dev, lease->type, lease->rid,
 	    lease->resource);
+	if (error != 0)
+		return (error);
 	device_unbusy(lease->dev);
 	free(lease, M_DEVBUF);
+	return (0);
 }
 
 static void
@@ -165,7 +172,13 @@ pci_user_file_dtor(void *arg)
 	bus_topo_lock();
 	TAILQ_FOREACH_SAFE(lease, &file->leases, link, next) {
 		TAILQ_REMOVE(&file->leases, lease, link);
-		pci_user_release_bar_lease(lease);
+		file->lease_count--;
+		if (pci_user_release_bar_lease(lease) != 0) {
+			device_printf(lease->dev,
+			    "failed to release user PCI BAR lease; device pinned\\n");
+			/* Keep the NewBus busy reference if release failed. */
+			free(lease, M_DEVBUF);
+		}
 	}
 	bus_topo_unlock();
 	free(file, M_DEVBUF);
@@ -191,8 +204,10 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	struct pci_map *pm;
 	device_t pcidev;
 	pci_addr_t bar_length;
-	int bar, error;
+	int bar;
 
+	if (file->lease_count >= PCI_USER_MAX_LEASES)
+		return (ENOSPC);
 	if (request->pul_bar >= 6 ||
 	    (request->pul_flags & ~PCI_USER_LEASE_WRITE) != 0)
 		return (EINVAL);
@@ -232,7 +247,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	}
 	lease->length = rman_get_size(lease->resource);
 	if (lease->length == 0 || lease->length > bar_length) {
-		pci_user_release_bar_lease(lease);
+		(void)pci_user_release_bar_lease(lease);
 		return (ENXIO);
 	}
 	lease->id = pci_user_next_lease_id++;
@@ -244,6 +259,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 			lease->id = pci_user_next_lease_id++;
 	}
 	TAILQ_INSERT_TAIL(&file->leases, lease, link);
+	file->lease_count++;
 	request->pul_id = lease->id;
 	request->pul_length = lease->length;
 	return (0);
@@ -1585,8 +1601,12 @@ getconfexit:
 			break;
 		}
 		TAILQ_REMOVE(&user_file->leases, held_lease, link);
-		pci_user_release_bar_lease(held_lease);
-		error = 0;
+		user_file->lease_count--;
+		error = pci_user_release_bar_lease(held_lease);
+		if (error != 0) {
+			TAILQ_INSERT_TAIL(&user_file->leases, held_lease, link);
+			user_file->lease_count++;
+		}
 		break;
 
 	case PCIOCUSERBARIO:
