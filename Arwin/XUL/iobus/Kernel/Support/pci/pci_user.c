@@ -383,7 +383,6 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 	struct pci_user_file *other;
 	device_t pcidev;
 	uid_t target_uid;
-	int error;
 
 	if (file->policy_bound || file->lease_count != 0)
 		return (EBUSY);
