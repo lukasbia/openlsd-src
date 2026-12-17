@@ -43,8 +43,8 @@ through the following OpenLSD ioctls:
   `/dev/pci` open file. It refuses devices with an attached kernel driver.
 - The privileged launcher first uses `PCIOCUSERBIND` to bind that open file
   to one BDF, one non-root service UID, and an explicit BAR bitmask. The
-  binding cannot be changed after setup; only that UID can lease the selected
-  function and only BARs in the mask are accepted. The binding holds a NewBus
+  binding cannot be changed after setup; every delegated ioctl is restricted to
+  that UID, which can lease only the selected function and BARs in the mask. The binding holds a NewBus
   busy reference for the descriptor lifetime, preventing attach/detach while
   reserved. A PCI function cannot be bound or actively leased by another open
   file at the same time. Unbound direct leases remain restricted to callers
