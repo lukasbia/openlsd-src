@@ -7,7 +7,7 @@ INCLUDEDIR ?= $(PREFIX)/include
 
 all: libmicrox_service.a microx_supervisord iobus_pci_client
 ifeq ($(shell uname -s),FreeBSD)
-all: iobus_pci_broker
+all: iobus_pci_broker libiobus_pci_resource.a
 endif
 
 example_echo_service: example_echo_service.c microx_service.c microx_service.h
@@ -31,6 +31,12 @@ iobus_pci_client: ../../iobus/Kernel/Support/pci/iobus_pci_client.c ../../iobus/
 iobus_pci_broker: ../../iobus/Kernel/Support/pci/iobus_pci_broker.c iobus_pci_protocol.o microx_service.o
 	$(CC) $(CFLAGS) -I../../iobus/Kernel ../../iobus/Kernel/Support/pci/iobus_pci_broker.c iobus_pci_protocol.o microx_service.o -o $@
 
+iobus_pci_resource_client.o: ../../iobus/Kernel/IOBusPCIResourceClient.c ../../iobus/Kernel/IOBusPCIResourceClient.h ../../sys/sys/pciio.h
+	$(CC) $(CFLAGS) -I../../iobus/Kernel -I../../sys -c ../../iobus/Kernel/IOBusPCIResourceClient.c -o $@
+
+libiobus_pci_resource.a: iobus_pci_resource_client.o
+	$(AR) rcs $@ $^
+
 test_iobus_pci_protocol: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_protocol.c iobus_pci_protocol.o
 	$(CC) $(CFLAGS) -I../../iobus/Kernel ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_protocol.c iobus_pci_protocol.o -o $@
 
@@ -45,6 +51,8 @@ test: test_microx_service test_iobus_pci_protocol microx_supervisord example_ech
 install: all
 	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)/etc/microx
 	install -m 0644 libmicrox_service.a $(DESTDIR)$(LIBDIR)/
+	if [ -f libiobus_pci_resource.a ]; then install -m 0644 libiobus_pci_resource.a $(DESTDIR)$(LIBDIR)/; fi
+	if [ -f ../../iobus/Kernel/IOBusPCIResourceClient.h ]; then install -m 0644 ../../iobus/Kernel/IOBusPCIResourceClient.h $(DESTDIR)$(INCLUDEDIR)/; fi
 	install -m 0644 microx_service.h $(DESTDIR)$(INCLUDEDIR)/
 	install -m 0755 microx_supervisord $(DESTDIR)$(PREFIX)/sbin/
 	install -m 0755 iobus_pci_client $(DESTDIR)$(PREFIX)/sbin/
@@ -52,6 +60,6 @@ install: all
 	install -m 0644 services.conf.example $(DESTDIR)/etc/microx/
 
 clean:
-	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service test_iobus_pci_protocol iobus_pci_protocol.o iobus_pci_client iobus_pci_broker example_echo_service
+	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service test_iobus_pci_protocol iobus_pci_protocol.o iobus_pci_client iobus_pci_broker iobus_pci_resource_client.o libiobus_pci_resource.a example_echo_service
 
 .PHONY: all test install clean
