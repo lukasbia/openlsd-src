@@ -10,6 +10,7 @@
 
 #include "opt_wlan.h"
 #include "opt_iwm.h"
+#include "opt_ath.h"
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -57,6 +58,8 @@
 #include <dev/iwm/if_iwmreg.h>
 #include <dev/rtwn/if_rtwnreg.h>
 
+#include <dev/ath/if_athvar.h>
+#include <dev/ath/if_ath_pci_var.h>
 #include <dev/iwm/if_iwmvar.h>
 #include <dev/rtwn/if_rtwnvar.h>
 #include <dev/rtwn/pci/rtwn_pci_var.h>
@@ -69,6 +72,7 @@ struct IOWifi7090PCISoftc {
 	union {
 		struct rtwn_pci_softc rtwn;
 		struct iwm_softc iwm;
+		struct ath_pci_softc ath;
 	} chipset; /* Must remain first; chipset backends share device softc. */
 	struct IOWifi7090Instance *instance;
 };
