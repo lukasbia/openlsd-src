@@ -181,6 +181,7 @@ handle_pci_request(uint32_t endpoint, uint64_t request_id,
 {
     struct broker_context *context = opaque;
     struct iobus_pci_request request;
+    int encoded;
     (void)endpoint;
     (void)request_id;
 
@@ -290,9 +291,12 @@ handle_pci_request(uint32_t endpoint, uint64_t request_id,
             lease.pul_flags = PCI_USER_LEASE_WRITE;
         if (ioctl(context->pci_fd, PCIOCUSERLEASE, &lease) < 0)
             return -1;
-        *output_size = (size_t)IOBusPCIEncodeLease(output, *output_size,
+        encoded = IOBusPCIEncodeLease(output, *output_size,
             lease.pul_id, lease.pul_length);
-        return *output_size == 0 ? -1 : 0;
+        if (encoded < 0)
+            return -1;
+        *output_size = (size_t)encoded;
+        return 0;
     }
     if (request.operation == IOBUS_PCI_OP_UNLEASE_BAR) {
         struct pci_user_unlease unlease;
@@ -304,8 +308,11 @@ handle_pci_request(uint32_t endpoint, uint64_t request_id,
         unlease.puu_lease_id = request.lease_id;
         if (ioctl(context->pci_fd, PCIOCUSERUNLEASE, &unlease) < 0)
             return -1;
-        *output_size = (size_t)IOBusPCIEncodeUnlease(output, *output_size);
-        return *output_size == 0 ? -1 : 0;
+        encoded = IOBusPCIEncodeUnlease(output, *output_size);
+        if (encoded < 0)
+            return -1;
+        *output_size = (size_t)encoded;
+        return 0;
     }
     if (request.operation == IOBUS_PCI_OP_BAR_IO) {
         struct pci_user_bar_io bar_io;
@@ -323,9 +330,12 @@ handle_pci_request(uint32_t endpoint, uint64_t request_id,
             PCIBARIO_READ : PCIBARIO_WRITE;
         if (ioctl(context->pci_fd, PCIOCUSERBARIO, &bar_io) < 0)
             return -1;
-        *output_size = (size_t)IOBusPCIEncodeBarValue(output,
+        encoded = IOBusPCIEncodeBarValue(output,
             *output_size, bar_io.pubi_value);
-        return *output_size == 0 ? -1 : 0;
+        if (encoded < 0)
+            return -1;
+        *output_size = (size_t)encoded;
+        return 0;
     }
     errno = ENOTSUP;
     return -1;
