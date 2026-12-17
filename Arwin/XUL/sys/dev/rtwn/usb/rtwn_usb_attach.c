@@ -50,6 +50,7 @@
 #include <dev/rtwn/usb/rtwn_usb_var.h>
 
 #include <dev/rtwn/usb/rtwn_usb_attach.h>
+#include <dev/rtwn/usb/rtwn_usb_iowifi.h>
 #include <dev/rtwn/usb/rtwn_usb_ep.h>
 #include <dev/rtwn/usb/rtwn_usb_reg.h>
 #include <dev/rtwn/usb/rtwn_usb_tx.h>
