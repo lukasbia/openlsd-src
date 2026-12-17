@@ -11,14 +11,19 @@
 #include <stdint.h>
 
 #define IOBUS_PCI_ENDPOINT       1337u
-#define IOBUS_PCI_PROTOCOL_VERSION 1u
-#define IOBUS_PCI_REQUEST_SIZE   32u
+#define IOBUS_PCI_PROTOCOL_VERSION 2u
+#define IOBUS_PCI_REQUEST_SIZE   56u
 #define IOBUS_PCI_REPLY_HEADER_SIZE 20u
 #define IOBUS_PCI_DEVICE_WIRE_SIZE 40u
 #define IOBUS_PCI_MAX_PAGE       128u
 
 #define IOBUS_PCI_OP_ENUMERATE   1u
 #define IOBUS_PCI_OP_READ_CONFIG 2u
+#define IOBUS_PCI_OP_LEASE_BAR    3u
+#define IOBUS_PCI_OP_UNLEASE_BAR  4u
+#define IOBUS_PCI_OP_BAR_IO       5u
+#define IOBUS_PCI_BAR_READ        1u
+#define IOBUS_PCI_BAR_WRITE       2u
 #define IOBUS_PCI_REPLY_DONE     0x00000001u
 
 struct iobus_pci_request {
@@ -29,9 +34,12 @@ struct iobus_pci_request {
     uint8_t function;
     uint8_t width;
     uint16_t reg;
-    uint32_t offset;
+    uint64_t offset;
     uint32_t generation;
     uint32_t limit;
+    uint32_t flags;
+    uint64_t lease_id;
+    uint64_t value;
 };
 
 struct iobus_pci_device {
@@ -52,5 +60,11 @@ int IOBusPCIDecodeEnumeration(const void *, size_t,
     struct iobus_pci_device *, size_t, size_t *, uint32_t *, uint32_t *, int *);
 int IOBusPCIEncodeConfigValue(void *, size_t, uint32_t);
 int IOBusPCIDecodeConfigValue(const void *, size_t, uint32_t *);
+int IOBusPCIEncodeLease(void *, size_t, uint64_t, uint64_t);
+int IOBusPCIDecodeLease(const void *, size_t, uint64_t *, uint64_t *);
+int IOBusPCIEncodeUnlease(void *, size_t);
+int IOBusPCIDecodeUnlease(const void *, size_t);
+int IOBusPCIEncodeBarValue(void *, size_t, uint64_t);
+int IOBusPCIDecodeBarValue(const void *, size_t, uint64_t *);
 
 #endif
