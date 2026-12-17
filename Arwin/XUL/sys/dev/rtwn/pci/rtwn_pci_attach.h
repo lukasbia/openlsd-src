@@ -56,3 +56,6 @@ rtwn_pci_attach_private(struct rtwn_pci_softc *pc, int chip)
 int	rtwn_pci_iowifi_probe(device_t);
 int	rtwn_pci_iowifi_attach(device_t);
 int	rtwn_pci_iowifi_detach(device_t);
+
+int	rtwn_pci_iowifi_suspend(device_t);
+int	rtwn_pci_iowifi_resume(device_t);
