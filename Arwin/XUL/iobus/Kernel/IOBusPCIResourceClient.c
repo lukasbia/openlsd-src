@@ -25,16 +25,16 @@ valid_width(uint32_t width)
 }
 
 int
-IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
-    const char *device_path, uint32_t domain, uint8_t bus, uint8_t device,
-    uint8_t function, uint32_t bar, uint32_t access, uint64_t *length)
+IOBusPCIResourceOpenFD(struct IOBusPCIResource *resource, int pci_fd,
+    uint32_t domain, uint8_t bus, uint8_t device, uint8_t function,
+    uint32_t bar, uint32_t access, uint64_t *length)
 {
     struct pci_user_lease request;
     struct stat device_stat;
-    int fd, saved;
+    int fd, flags, saved;
 
-    if (resource == NULL || device_path == NULL || length == NULL ||
-        domain > 65535 || device > 31 || function > 7 || bar >= 6 ||
+    if (resource == NULL || pci_fd < 0 || length == NULL ||
+        device > 31 || function > 7 || bar >= 6 ||
         (access != IOBUS_PCI_RESOURCE_READ_ONLY &&
          access != IOBUS_PCI_RESOURCE_READ_WRITE)) {
         errno = EINVAL;
@@ -43,7 +43,14 @@ IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     resource->fd = -1;
     resource->lease_id = 0;
     resource->length = 0;
-    fd = open(device_path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    flags = fcntl(pci_fd, F_GETFL);
+    if (flags < 0)
+        return -1;
+    if ((flags & O_ACCMODE) != O_RDWR) {
+        errno = EBADF;
+        return -1;
+    }
+    fd = fcntl(pci_fd, F_DUPFD_CLOEXEC, 3);
     if (fd < 0)
         return -1;
     if (fstat(fd, &device_stat) < 0) {
@@ -82,6 +89,28 @@ IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     resource->length = request.pul_length;
     *length = request.pul_length;
     return 0;
+}
+
+int
+IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
+    const char *device_path, uint32_t domain, uint8_t bus, uint8_t device,
+    uint8_t function, uint32_t bar, uint32_t access, uint64_t *length)
+{
+    int fd, result, saved;
+
+    if (device_path == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+    fd = open(device_path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return -1;
+    result = IOBusPCIResourceOpenFD(resource, fd, domain, bus, device,
+        function, bar, access, length);
+    saved = errno;
+    close(fd);
+    errno = saved;
+    return result;
 }
 
 int
@@ -130,7 +159,7 @@ int
 IOBusPCIResourceClose(struct IOBusPCIResource *resource)
 {
     struct pci_user_unlease request;
-    int error = 0, saved = 0;
+    int saved;
 
     if (resource == NULL || resource->fd < 0) {
         errno = EINVAL;
@@ -138,18 +167,18 @@ IOBusPCIResourceClose(struct IOBusPCIResource *resource)
     }
     request.puu_lease_id = resource->lease_id;
     if (resource->lease_id != 0 &&
-        ioctl(resource->fd, PCIOCUSERUNLEASE, &request) < 0) {
-        error = -1;
+        ioctl(resource->fd, PCIOCUSERUNLEASE, &request) < 0)
+        return -1;
+    if (close(resource->fd) < 0) {
         saved = errno;
-    }
-    if (close(resource->fd) < 0 && error == 0) {
-        error = -1;
-        saved = errno;
+        resource->fd = -1;
+        resource->lease_id = 0;
+        resource->length = 0;
+        errno = saved;
+        return -1;
     }
     resource->fd = -1;
     resource->lease_id = 0;
     resource->length = 0;
-    if (error != 0)
-        errno = saved;
-    return error;
+    return 0;
 }
