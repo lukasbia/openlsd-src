@@ -207,6 +207,8 @@ static struct pci_user_bound_file_head pci_user_bound_files =
 
 static uint64_t pci_user_next_lease_id = 1;
 
+static void pci_user_quarantine_lease(struct pci_user_bar_lease *lease);
+
 static int
 pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 {
@@ -1586,15 +1588,6 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	    || cmd == PCIOCWRITE_FREEBSD6
 #endif
 	    ) {
-		error = securelevel_gt(td->td_ucred, 0);
-		if (error != 0)
-			return (error);
-		error = priv_check(td, PRIV_DRIVER);
-		if (error != 0)
-			return (error);
-	}
-
-	if (cmd == PCIOCUSERBIND) {
 		error = securelevel_gt(td->td_ucred, 0);
 		if (error != 0)
 			return (error);
