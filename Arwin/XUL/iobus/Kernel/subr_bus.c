@@ -2618,6 +2618,14 @@ device_attach(device_t dev)
 	uint16_t attachentropy;
 	int error;
 
+	/*
+	 * A per-open user-space resource lease may pin an unattached device
+	 * while its BAR is owned by /dev/pci.  Do not bind a kernel driver to
+	 * that device until the lease is released.
+	 */
+	if (dev->busy > 0)
+		return (EBUSY);
+
 	if (resource_disabled(dev->driver->name, dev->unit)) {
 		/*
 		 * Mostly detach the device, but leave it attached to
