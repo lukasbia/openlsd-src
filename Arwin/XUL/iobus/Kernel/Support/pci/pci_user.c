@@ -1536,7 +1536,21 @@ getconfexit:
 		pcidev = pci_find_dbsf(pbm->pbm_sel.pc_domain,
 		    pbm->pbm_sel.pc_bus, pbm->pbm_sel.pc_dev,
 		    pbm->pbm_sel.pc_func);
-		error = pcidev == NULL ? ENODEV : pci_bar_mmap(pcidev, pbm);
+		if (pcidev == NULL) {
+			error = ENODEV;
+			break;
+		}
+		/*
+		 * Raw BAR mappings bypass the device driver's synchronization
+		 * and register ownership.  Permit them only while no kernel
+		 * driver is attached.  bus_topo_lock() above serializes this
+		 * check against NewBus attach/detach operations.
+		 */
+		if (device_is_attached(pcidev)) {
+			error = EBUSY;
+			break;
+		}
+		error = pci_bar_mmap(pcidev, pbm);
 		break;
 
 	case PCIOCBARIO:
@@ -1547,6 +1561,16 @@ getconfexit:
 		    pbi->pbi_sel.pc_func);
 		if (pcidev == NULL) {
 			error = ENODEV;
+			break;
+		}
+		/*
+		 * Do not let a raw user-process BAR access race a bound kernel
+		 * driver.  The topology lock held by pci_ioctl() keeps the
+		 * attached-state check and this register operation atomic with
+		 * respect to NewBus attach/detach.
+		 */
+		if (device_is_attached(pcidev)) {
+			error = EBUSY;
 			break;
 		}
 		error = pci_bar_io(pcidev, pbi);
