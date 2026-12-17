@@ -5,7 +5,7 @@
  *
  * This file owns vendor-family recognition, backend registration, and the
  * common backend lifecycle. It does not contain vendor register programming.
- * Intel, Realtek, and other chipset backends must be separate implementations
+ * Intel, Realtek, Broadcom, Atheros, and MediaTek chipset backends must be separate implementations
  * and must perform exact device/revision matching before touching hardware.
  *
  * Copyright (c) OpenLSD contributors.
@@ -120,14 +120,8 @@ static const struct IOWifi7090VendorID iowifi7090_vendor_ids[] = {
 	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_USB, 0x0e8d },
 	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_SDIO, 0x037a },
 
-	{ IOWIFI7090_VENDOR_RALINK, IOWIFI7090_TRANSPORT_PCI, 0x1814 },
-	{ IOWIFI7090_VENDOR_RALINK, IOWIFI7090_TRANSPORT_USB, 0x148f },
-
-	{ IOWIFI7090_VENDOR_MARVELL, IOWIFI7090_TRANSPORT_PCI, 0x11ab },
-	{ IOWIFI7090_VENDOR_MARVELL, IOWIFI7090_TRANSPORT_USB, 0x1286 },
-	{ IOWIFI7090_VENDOR_MARVELL, IOWIFI7090_TRANSPORT_SDIO, 0x02df },
-
-	{ IOWIFI7090_VENDOR_CYPRESS, IOWIFI7090_TRANSPORT_USB, 0x04b4 }
+	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_PCI, 0x1814 },
+	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_USB, 0x148f }
 };
 
 static enum IOWifi7090Vendor
