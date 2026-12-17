@@ -16,6 +16,7 @@
 #include <sys/capsicum.h>
 #include <sys/pciio.h>
 #include <sys/ioctl.h>
+#include <stdint.h>
 
 #include <errno.h>
 #include <fcntl.h>
