@@ -311,7 +311,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		error = pci_user_release_bar_lease(lease);
 		if (error != 0) {
 			device_printf(pcidev,
-			    "failed to roll back invalid user BAR lease; device pinned\\n");
+			    "failed to roll back invalid user BAR lease; device pinned\n");
 			free(lease, M_DEVBUF);
 		}
 		return (ENXIO);
