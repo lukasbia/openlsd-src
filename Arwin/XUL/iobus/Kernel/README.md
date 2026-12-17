@@ -84,8 +84,10 @@ Leases are disabled by default. An administrator must explicitly set
 `libiobus_pci_resource.a` by the MicroX service Makefile. Use
 `iobus_pci_driver_exec` to open `/dev/pci` while privileged, pass the
 descriptor to the driver as FD 3, and drop to a dedicated non-root UID/GID
-before exec. Driver services acquire BAR leases through
-`IOBusPCIResourceOpenFD()`; all duplicates share the inherited open-file
+before exec. Driver services use
+`IOBusPCIResourceEnumerate()` and `IOBusPCIResourceReadConfig()` for
+discovery/configuration reads, and acquire BAR leases through
+`IOBusPCIResourceOpenFD()`. All duplicates share the inherited open-file
 lease set, which the kernel releases when the driver process exits. The
 driver does not need direct `/dev/pci` permissions.
 
