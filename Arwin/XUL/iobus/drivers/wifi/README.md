@@ -63,3 +63,10 @@ for both architectures. A queued CI run is not a successful build, and source
 integration is not proof of hardware operation. Driver initialization,
 firmware loading, scanning, association, transmit/receive, suspend/resume, and
 detach still require runtime validation on supported devices.
+
+
+## Source layout
+
+- `IOWifi7090Driver.c` and `IOWifi7090Driver.h` are the shared Wi-Fi core and remain directly in `wifi/`.
+- `IOWifi7090PCIDriver.c` and `IOWifi7090USBDriver.c` are shared bus frontends and remain directly in `wifi/`.
+- `brand/` contains vendor/chipset-specific adapters (currently Intel, Realtek, and Atheros). New Broadcom and MediaTek adapters belong there when implemented.

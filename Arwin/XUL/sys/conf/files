@@ -4044,10 +4044,10 @@ kern/subr_boot.c		standard
 ../iobus/Kernel/subr_bus.c		standard
 ../iobus/drivers/wifi/IOWifi7090Driver.c	optional iowifi
 ../iobus/drivers/wifi/IOWifi7090PCIDriver.c	optional iowifi pci iwm rtwn_pci ath
-../iobus/drivers/wifi/IOWifi7090RealtekPCIDriver.c	optional iowifi rtwn_pci pci
-../iobus/drivers/wifi/IOWifi7090RealtekUSBDriver.c	optional iowifi rtwn_usb usb
-../iobus/drivers/wifi/IOWifi7090IntelPCIDriver.c	optional iowifi iwm pci
-../iobus/drivers/wifi/IOWifi7090AtherosPCIDriver.c	optional iowifi ath pci ath_hal
+../iobus/drivers/wifi/brand/IOWifi7090RealtekPCIDriver.c	optional iowifi rtwn_pci pci
+../iobus/drivers/wifi/brand/IOWifi7090RealtekUSBDriver.c	optional iowifi rtwn_usb usb
+../iobus/drivers/wifi/brand/IOWifi7090IntelPCIDriver.c	optional iowifi iwm pci
+../iobus/drivers/wifi/brand/IOWifi7090AtherosPCIDriver.c	optional iowifi ath pci ath_hal
 ../iobus/drivers/wifi/IOWifi7090USBDriver.c	optional iowifi usb rtwn_usb
 kern/subr_bus_dma.c		standard
 kern/subr_bufring.c		standard
