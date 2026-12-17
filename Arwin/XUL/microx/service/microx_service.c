@@ -59,6 +59,72 @@ static uint16_t get16(const unsigned char *p) { return (uint16_t)(((uint16_t)p[0
 static uint32_t get32(const unsigned char *p) { return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3]; }
 static uint64_t get64(const unsigned char *p) { return ((uint64_t)get32(p)<<32)|get32(p+4); }
 
+/*
+ * AF_UNIX sockets are pathname objects. Refuse writable parent directories
+ * unless they are root-owned sticky directories (for example /tmp), so an
+ * unrelated UID cannot replace the socket between bind/chmod/cleanup.
+ */
+static int
+validate_socket_parent(const char *path)
+{
+    const char *slash;
+    char *parent;
+    size_t length;
+    struct stat st;
+    int fd, saved;
+
+    slash = strrchr(path, '/');
+    if (slash == NULL) {
+        parent = strdup(".");
+    } else if (slash == path) {
+        parent = strdup("/");
+    } else {
+        length = (size_t)(slash - path);
+        parent = malloc(length + 1);
+        if (parent != NULL) {
+            memcpy(parent, path, length);
+            parent[length] = '\0';
+        }
+    }
+    if (parent == NULL)
+        return -1;
+    fd = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    saved = errno;
+    free(parent);
+    if (fd < 0) {
+        errno = saved;
+        return -1;
+    }
+    if (fstat(fd, &st) < 0) {
+        saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+    close(fd);
+    if (!S_ISDIR(st.st_mode)) {
+        errno = ENOTDIR;
+        return -1;
+    }
+    if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
+        !((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)) {
+        errno = EACCES;
+        return -1;
+    }
+    return 0;
+}
+
+static void
+unlink_bound_socket(const char *path, const struct stat *bound)
+{
+    struct stat current;
+
+    if (bound != NULL && lstat(path, &current) == 0 &&
+        S_ISSOCK(current.st_mode) && current.st_uid == geteuid() &&
+        current.st_dev == bound->st_dev && current.st_ino == bound->st_ino)
+        (void)unlink(path);
+}
+
 static int
 set_nosigpipe(int fd)
 {
@@ -250,25 +316,48 @@ microx_service_serve(const char *path, uint32_t endpoint,
     socklen_t len;
     struct stat st;
     int listener, client, saved;
+    struct stat bound_socket;
     struct sigaction sa, old_int, old_term;
     int have_int = 0;
     if (endpoint == 0 || handler == NULL) { errno = EINVAL; return -1; }
     if (make_address(path, &sun, &len) < 0) return -1;
+    if (validate_socket_parent(path) < 0) return -1;
     if (lstat(path, &st) == 0) { errno = EADDRINUSE; return -1; }
     if (errno != ENOENT) return -1;
     listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (listener < 0) return -1;
     if (set_nosigpipe(listener) < 0) { saved = errno; close(listener); errno = saved; return -1; }
-    if (bind(listener, (struct sockaddr *)&sun, len) < 0 ||
-        chmod(path, MICROX_IPC_DEFAULT_MODE) < 0 || listen(listener, MX_BACKLOG) < 0) {
-        saved = errno; close(listener); unlink(path); errno = saved; return -1;
+    /*
+     * Do not unlink on bind failure: the path may belong to another service.
+     * Once bound, record the inode and only remove that exact socket later.
+     */
+    if (bind(listener, (struct sockaddr *)&sun, len) < 0) {
+        saved = errno;
+        close(listener);
+        errno = saved;
+        return -1;
+    }
+    if (lstat(path, &bound_socket) < 0 ||
+        !S_ISSOCK(bound_socket.st_mode) || bound_socket.st_uid != geteuid()) {
+        saved = errno != 0 ? errno : EACCES;
+        close(listener);
+        errno = saved;
+        return -1;
+    }
+    if (chmod(path, MICROX_IPC_DEFAULT_MODE) < 0 ||
+        listen(listener, MX_BACKLOG) < 0) {
+        saved = errno;
+        close(listener);
+        unlink_bound_socket(path, &bound_socket);
+        errno = saved;
+        return -1;
     }
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = service_stop_handler;
     sigemptyset(&sa.sa_mask);
     service_stop = 0;
     if (sigaction(SIGINT, &sa, &old_int) < 0) {
-        saved = errno; close(listener); unlink(path); errno = saved; return -1;
+        saved = errno; close(listener); unlink_bound_socket(path, &bound_socket); errno = saved; return -1;
     }
     have_int = 1;
     if (sigaction(SIGTERM, &sa, &old_term) < 0) {
@@ -285,7 +374,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
                 break;
             saved = errno;
             close(listener);
-            unlink(path);
+            unlink_bound_socket(path, &bound_socket);
             if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
             (void)sigaction(SIGTERM, &old_term, NULL);
             errno = saved;
@@ -298,7 +387,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
             break;
     }
     close(listener);
-    unlink(path);
+    unlink_bound_socket(path, &bound_socket);
     if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
     (void)sigaction(SIGTERM, &old_term, NULL);
     return 0;

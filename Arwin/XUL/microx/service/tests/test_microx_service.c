@@ -11,6 +11,8 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -141,6 +143,33 @@ static int test_service_crash_isolation(const char *self)
 fail:
     (void)kill(supervisor, SIGTERM); (void)waitpid(supervisor, NULL, 0); return -1;
 }
+static int
+test_reject_writable_socket_directory(void)
+{
+    char directory[] = "/tmp/microx-unsafe-XXXXXX";
+    char socket_path[128];
+    int result, saved;
+
+    if (mkdtemp(directory) == NULL)
+        return -1;
+    if (chmod(directory, 0770) < 0) {
+        saved = errno;
+        (void)rmdir(directory);
+        errno = saved;
+        return -1;
+    }
+    (void)snprintf(socket_path, sizeof(socket_path), "%s/service.sock",
+        directory);
+    result = microx_service_serve(socket_path, 10, echo_handler, NULL);
+    saved = errno;
+    (void)rmdir(directory);
+    if (result == 0 || saved != EACCES) {
+        errno = EPROTO;
+        return -1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *path = "/tmp/microx-ipc-test.sock";
@@ -153,6 +182,10 @@ int main(int argc, char **argv)
     if (argc > 1 && strcmp(argv[1], "--serve-fault") == 0) return serve_mode(argc, argv, 1);
     if (argc > 1 && strcmp(argv[1], "--serve-echo") == 0) return serve_mode(argc, argv, 0);
     unlink(path);
+    if (test_reject_writable_socket_directory() < 0) {
+        perror("writable socket directory was not rejected");
+        return 1;
+    }
     child = fork();
     if (child < 0) { perror("fork"); return 1; }
     if (child == 0) _exit(microx_service_serve(path, 7, echo_handler, NULL) == 0 ? 0 : 1);
