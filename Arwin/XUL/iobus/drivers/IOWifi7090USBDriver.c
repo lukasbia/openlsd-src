@@ -41,7 +41,7 @@
 #include "IOWifi7090Driver.h"
 
 struct IOWifi7090USBSoftc {
-	struct rtwn_usb_softc rtwn;	/* Must remain first for RTWN USB transport helpers. */
+	struct rtwn_usb_softc rtwn;	/* Must remain first for RTWN USB helpers. */
 	struct IOWifi7090Instance *instance;
 };
 
