@@ -131,6 +131,8 @@ struct cdevsw pcicdev = {
 	.d_name =	"pci",
 };
 
+static void pci_user_quiesce_device(device_t dev);
+
 struct pci_user_bar_lease {
 	TAILQ_ENTRY(pci_user_bar_lease) link;
 	uint64_t id;
