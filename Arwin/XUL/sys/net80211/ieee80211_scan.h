@@ -287,6 +287,12 @@ struct ieee80211_scan_entry {
 	uint8_t		se_cc[2];	/* captured country code */
 	uint8_t		se_meshid[2+IEEE80211_MESHID_LEN];
 	struct ieee80211_ies se_ies;	/* captured ie's */
+	/* I/O Bus scan classifications; values are defined by IOWifiType/WSS. */
+	uint8_t		se_iowifi_phy;
+	uint8_t		se_iowifi_band;
+	uint8_t		se_iowifi_security;
+	uint8_t		se_iowifi_security_level;
+	uint8_t		se_iowifi_security_insecure;
 	u_int		se_age;		/* age of entry (0 on create) */
 };
 MALLOC_DECLARE(M_80211_SCAN);

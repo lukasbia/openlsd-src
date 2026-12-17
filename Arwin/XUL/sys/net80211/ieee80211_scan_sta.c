@@ -57,6 +57,9 @@
 #include <net80211/ieee80211_ratectl.h>
 #include <net80211/ieee80211_vht.h>
 
+#include "../../iobus/drivers/wifi/wifitype/IOWifiType.h"
+#include "../../iobus/drivers/wifi/wss/IOWifiSecurity.h"
+
 #include <net/bpf.h>
 
 /*
@@ -250,6 +253,8 @@ sta_add(struct ieee80211_scan_state *ss,
 	struct ieee80211_channel *c;
 	struct sta_entry *se;
 	struct ieee80211_scan_entry *ise;
+	struct IOWifiPHYResult phy_result;
+	struct IOWifiSecurityResult security_result;
 	int hash;
 
 	hash = STA_HASH(macaddr);
@@ -390,6 +395,29 @@ found:
 	}
 	/* NB: no need to setup ie ptrs; they are not (currently) used */
 	(void) ieee80211_ies_init(&ise->se_ies, sp->ies, sp->ies_len);
+
+	/*
+	 * Classify the BSS from its advertised IEs and receive channel.
+	 * These are scan results, not claims about local chipset capabilities.
+	 */
+	ise->se_iowifi_phy = IOWIFI_PHY_UNKNOWN;
+	ise->se_iowifi_band = IOWIFI_BAND_UNKNOWN;
+	if (IOWifiPHYClassifyIEs(sp->ies, sp->ies_len,
+	    ise->se_chan->ic_freq, &phy_result) == 0) {
+		ise->se_iowifi_phy = phy_result.generation;
+		ise->se_iowifi_band = phy_result.band;
+	}
+
+	ise->se_iowifi_security = IOWIFI_SECURITY_UNKNOWN;
+	ise->se_iowifi_security_level = IOWIFI_SECURITY_LEVEL_UNKNOWN;
+	ise->se_iowifi_security_insecure = 0;
+	if (IOWifiSecurityRecognizeIEs(sp->ies, sp->ies_len,
+	    (sp->capinfo & IEEE80211_CAPINFO_PRIVACY) != 0,
+	    &security_result) == 0) {
+		ise->se_iowifi_security = security_result.protocol;
+		ise->se_iowifi_security_level = security_result.level;
+		ise->se_iowifi_security_insecure = security_result.insecure;
+	}
 
 	/* clear failure count after STA_FAIL_AGE passes */
 	if (se->se_fails && (ticks - se->se_lastfail) > STA_FAILS_AGE*hz) {
