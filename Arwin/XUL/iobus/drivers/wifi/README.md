@@ -92,4 +92,4 @@ detach still require runtime validation on supported devices.
 ## Source layout
 
 - `wifikern/` contains the shared Wi-Fi core (`IOWifi7090Driver.c/.h`) and PCI/USB bus frontends (`IOWifi7090PCIDriver.c`, `IOWifi7090USBDriver.c`).
-- `wifiwifibrand/` contains vendor/chipset-specific adapters (currently Intel, Realtek, and Atheros). New Broadcom and MediaTek adapters belong there when implemented.
+- `wifibrand/` contains vendor/chipset-specific adapters (currently Intel, Realtek, and Atheros). New Broadcom and MediaTek adapters belong there when implemented.
