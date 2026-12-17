@@ -254,8 +254,15 @@ IOBusPCIResourceClose(struct IOBusPCIResource *resource)
     }
     request.puu_lease_id = resource->lease_id;
     if (resource->lease_id != 0 &&
-        ioctl(resource->fd, PCIOCUSERUNLEASE, &request) < 0)
+        ioctl(resource->fd, PCIOCUSERUNLEASE, &request) < 0) {
+        saved = errno;
+        (void)close(resource->fd);
+        resource->fd = -1;
+        resource->lease_id = 0;
+        resource->length = 0;
+        errno = saved;
         return -1;
+    }
     if (close(resource->fd) < 0) {
         saved = errno;
         resource->fd = -1;
