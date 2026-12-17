@@ -35,7 +35,7 @@ On FreeBSD, `make iobus_pci_broker` builds the privileged broker and
 directory such as `/var/run/iobus`, owned by the configured service UID/GID
 and mode 0750. The supervisor must start the broker as root so it can open
 `/dev/pci`; pass the non-root identity as the broker's final two arguments.
-The service itself drops privileges before binding its socket.
+The service itself drops privileges before binding its socket. If the broker\ncrashes, its next supervised start probes the old socket, confirms that it is\nnot accepting connections, and removes only the same owned socket inode.
 
 Example supervisor record (replace IDs and paths for the target system):
 
