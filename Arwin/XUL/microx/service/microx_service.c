@@ -342,7 +342,10 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     /* Validate the entire table before starting any child process. */
     for (i = 0; i < count; i++) {
         size_t j;
-        if (!specs[i].name || !specs[i].program || !specs[i].socket_path ||
+        if (!specs[i].name || specs[i].name[0] == '\0' ||
+            !specs[i].program || specs[i].program[0] == '\0' ||
+            !specs[i].socket_path || specs[i].socket_path[0] != '/' ||
+            strlen(specs[i].socket_path) >= sizeof(((struct sockaddr_un *)0)->sun_path) ||
             specs[i].endpoint == 0) {
             failure_errno = EINVAL; failed = 1; break;
         }

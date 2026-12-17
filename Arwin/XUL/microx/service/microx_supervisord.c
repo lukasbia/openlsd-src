@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #define MICROX_CONFIG_MAX_SERVICES 64
@@ -133,7 +134,10 @@ load_config(const char *path, struct loaded_config *config)
                 token = strtok_r(NULL, " \t\r\n", &saveptr);
             } while (token != NULL);
 
-            if (count < 6 || config->count == MICROX_CONFIG_MAX_SERVICES) {
+            if (count < 6 || config->count == MICROX_CONFIG_MAX_SERVICES ||
+                tokens[0][0] == '\0' || tokens[2][0] != '/' ||
+                strlen(tokens[2]) >= sizeof(((struct sockaddr_un *)0)->sun_path) ||
+                tokens[5][0] != '/') {
                 free(owned_line);
                 errno = EINVAL;
                 goto out_file;
