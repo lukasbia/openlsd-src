@@ -181,7 +181,6 @@ handle_pci_request(uint32_t endpoint, uint64_t request_id,
 {
     struct broker_context *context = opaque;
     struct iobus_pci_request request;
-    int encoded;
     (void)endpoint;
     (void)request_id;
 
@@ -274,69 +273,6 @@ handle_pci_request(uint32_t endpoint, uint64_t request_id,
         *output_size = 12;
         return 0;
     }
-    if (request.operation == IOBUS_PCI_OP_LEASE_BAR) {
-        struct pci_user_lease lease;
-
-        if (*output_size < 24) {
-            errno = EMSGSIZE;
-            return -1;
-        }
-        memset(&lease, 0, sizeof(lease));
-        lease.pul_sel.pc_domain = request.domain;
-        lease.pul_sel.pc_bus = request.bus;
-        lease.pul_sel.pc_dev = request.device;
-        lease.pul_sel.pc_func = request.function;
-        lease.pul_bar = request.reg;
-        if (request.flags != 0)
-            lease.pul_flags = PCI_USER_LEASE_WRITE;
-        if (ioctl(context->pci_fd, PCIOCUSERLEASE, &lease) < 0)
-            return -1;
-        encoded = IOBusPCIEncodeLease(output, *output_size,
-            lease.pul_id, lease.pul_length);
-        if (encoded < 0)
-            return -1;
-        *output_size = (size_t)encoded;
-        return 0;
-    }
-    if (request.operation == IOBUS_PCI_OP_UNLEASE_BAR) {
-        struct pci_user_unlease unlease;
-
-        if (*output_size < 8) {
-            errno = EMSGSIZE;
-            return -1;
-        }
-        unlease.puu_lease_id = request.lease_id;
-        if (ioctl(context->pci_fd, PCIOCUSERUNLEASE, &unlease) < 0)
-            return -1;
-        encoded = IOBusPCIEncodeUnlease(output, *output_size);
-        if (encoded < 0)
-            return -1;
-        *output_size = (size_t)encoded;
-        return 0;
-    }
-    if (request.operation == IOBUS_PCI_OP_BAR_IO) {
-        struct pci_user_bar_io bar_io;
-
-        if (*output_size < 24) {
-            errno = EMSGSIZE;
-            return -1;
-        }
-        memset(&bar_io, 0, sizeof(bar_io));
-        bar_io.pubi_lease_id = request.lease_id;
-        bar_io.pubi_offset = request.offset;
-        bar_io.pubi_width = request.width;
-        bar_io.pubi_value = request.value;
-        bar_io.pubi_op = request.flags == IOBUS_PCI_BAR_READ ?
-            PCIBARIO_READ : PCIBARIO_WRITE;
-        if (ioctl(context->pci_fd, PCIOCUSERBARIO, &bar_io) < 0)
-            return -1;
-        encoded = IOBusPCIEncodeBarValue(output,
-            *output_size, bar_io.pubi_value);
-        if (encoded < 0)
-            return -1;
-        *output_size = (size_t)encoded;
-        return 0;
-    }
     errno = ENOTSUP;
     return -1;
 }
@@ -383,9 +319,11 @@ main(int argc, char **argv)
     }
     /*
      * The privileged descriptor stays private to this process. After dropping
-     * credentials, the exposed operations are bounded PCI enumeration,
-     * config reads, and per-open BAR leases. Raw config writes, BAR mappings,
-     * DMA, and interrupt operations are not exposed.
+     * credentials, the exposed operations are bounded PCI enumeration and
+     * config reads. BAR leases are held by each driver process's inherited
+     * /dev/pci descriptor so a crash closes and revokes that process's leases.
+     * Raw config writes, BAR mappings, DMA, and interrupt operations are not
+     * exposed over this discovery broker.
      */
     if (drop_to_service_identity(service_uid, service_gid) < 0) {
         perror("drop IOBus broker privileges");
