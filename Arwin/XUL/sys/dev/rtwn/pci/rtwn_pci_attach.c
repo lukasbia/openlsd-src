@@ -54,6 +54,7 @@
 #include <dev/rtwn/pci/rtwn_pci_var.h>
 
 #include <dev/rtwn/pci/rtwn_pci_attach.h>
+#include <dev/rtwn/pci/rtwn_pci_iowifi.h>
 #include <dev/rtwn/pci/rtwn_pci_reg.h>
 #include <dev/rtwn/pci/rtwn_pci_rx.h>
 #include <dev/rtwn/pci/rtwn_pci_tx.h>
