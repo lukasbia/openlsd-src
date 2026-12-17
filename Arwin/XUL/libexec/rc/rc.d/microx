@@ -3,7 +3,7 @@
 # OpenLSD microx user-space service supervisor.
 #
 # PROVIDE: microx
-# REQUIRE: FILESYSTEMS
+# REQUIRE: FILESYSTEMS var_run
 # KEYWORD: shutdown
 
 . /etc/rc.subr
