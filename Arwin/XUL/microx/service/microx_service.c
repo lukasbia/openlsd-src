@@ -560,6 +560,9 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
         }
         if (failed) break;
+        if (validate_socket_parent(specs[i].socket_path) < 0) {
+            failure_errno = errno; failed = 1; break;
+        }
         {
             struct stat socket_st;
             if (lstat(specs[i].socket_path, &socket_st) == 0) {

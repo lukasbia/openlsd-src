@@ -162,6 +162,22 @@ test_reject_writable_socket_directory(void)
         directory);
     result = microx_service_serve(socket_path, 10, echo_handler, NULL);
     saved = errno;
+    if (result == 0 || saved != EACCES) {
+        (void)rmdir(directory);
+        errno = EPROTO;
+        return -1;
+    }
+    {
+        struct microx_service_spec spec = {
+            .name = "unsafe-directory",
+            .socket_path = socket_path,
+            .program = "/microx-test-program-must-not-start",
+            .endpoint = 11,
+            .max_restarts = 1
+        };
+        result = microx_supervisor_run(&spec, 1);
+        saved = errno;
+    }
     (void)rmdir(directory);
     if (result == 0 || saved != EACCES) {
         errno = EPROTO;
