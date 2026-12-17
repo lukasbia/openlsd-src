@@ -4044,10 +4044,10 @@ kern/subr_boot.c		standard
 ../iobus/Kernel/subr_bus.c		standard
 ../iobus/drivers/wifi/wifikern/IOWifi7090Driver.c	optional iowifi
 ../iobus/drivers/wifi/wifikern/IOWifi7090PCIDriver.c	optional iowifi pci iwm rtwn_pci ath
-../iobus/drivers/wifi/brand/IOWifi7090RealtekPCIDriver.c	optional iowifi rtwn_pci pci
-../iobus/drivers/wifi/brand/IOWifi7090RealtekUSBDriver.c	optional iowifi rtwn_usb usb
-../iobus/drivers/wifi/brand/IOWifi7090IntelPCIDriver.c	optional iowifi iwm pci
-../iobus/drivers/wifi/brand/IOWifi7090AtherosPCIDriver.c	optional iowifi ath pci ath_hal
+../iobus/drivers/wifi/wifibrand/IOWifi7090RealtekPCIDriver.c	optional iowifi rtwn_pci pci
+../iobus/drivers/wifi/wifibrand/IOWifi7090RealtekUSBDriver.c	optional iowifi rtwn_usb usb
+../iobus/drivers/wifi/wifibrand/IOWifi7090IntelPCIDriver.c	optional iowifi iwm pci
+../iobus/drivers/wifi/wifibrand/IOWifi7090AtherosPCIDriver.c	optional iowifi ath pci ath_hal
 ../iobus/drivers/wifi/wifikern/IOWifi7090USBDriver.c	optional iowifi usb rtwn_usb
 kern/subr_bus_dma.c		standard
 kern/subr_bufring.c		standard
@@ -5519,3 +5519,12 @@ xdr/xdr_mbuf.c			optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
 xdr/xdr_mem.c			optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
 xdr/xdr_reference.c		optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
 xdr/xdr_sizeof.c		optional xdr | krpc | nfslockd | nfscl | nfsd | zfs
+../iobus/drivers/wifi/wifitype/IOWifi802.11beDriver.c	optional iowifi
+../iobus/drivers/wifi/wifitype/IOWifi802.11ax6EDriver.c	optional iowifi
+../iobus/drivers/wifi/wifitype/IOWifi802.11ax6Driver.c	optional iowifi
+../iobus/drivers/wifi/wifitype/IOWifi802.11acDriver.c	optional iowifi
+../iobus/drivers/wifi/wss/IOWifiWPA3Security.c	optional iowifi
+../iobus/drivers/wifi/wss/IOWifiWPA2Security.c	optional iowifi
+../iobus/drivers/wifi/wss/IOWifiWPASecurity.c	optional iowifi
+../iobus/drivers/wifi/wss/IOWifiWEPSecurity.c	optional iowifi
+../iobus/drivers/wifi/wss/IOWifiSecurity.c	optional iowifi

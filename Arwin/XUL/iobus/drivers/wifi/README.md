@@ -33,6 +33,30 @@ limited to exact device IDs accepted by each imported chipset probe table;
 vendor-family recognition alone does not mean a chipset is supported. There
 is no SDIO Wi-Fi backend yet.
 
+## PHY generation profiles
+
+- `wifitype/IOWifi802.11beDriver.c` recognizes 802.11be (Wi-Fi 7) EHT
+  capability across 2.4, 5, and 6 GHz.
+- `IOWifi802.11ax6EDriver.c` recognizes 802.11ax only when operating in
+  6 GHz (Wi-Fi 6E).
+- `IOWifi802.11ax6Driver.c` recognizes 802.11ax in 2.4/5 GHz (Wi-Fi 6).
+- `IOWifi802.11acDriver.c` recognizes 802.11ac and pre-HE legacy PHY
+  capabilities for compatibility.
+
+These are PHY capability classifiers, not chipset implementations. Hardware
+support still depends on a registered chipset backend and its device table.
+The scan layer must parse the advertised capabilities and invoke matchers in
+descending order: be, ax-6E, ax, then ac/legacy.
+
+## Wireless security service
+
+`wss/` parses the scan layer's normalized security advertisement and
+recognizes WPA3, WPA2, legacy WPA, and WEP. WPA3 requires RSN, PMF capability,
+PMF required, and SAE or OWE. WPA2 requires RSN with PSK or 802.1X. Legacy WPA,
+WEP, and open networks are marked insecure; WPA2 is the minimum acceptable
+level. Unknown or malformed advertisements return `ENOTSUP` rather than
+being mislabeled as secure.
+
 ## Firmware
 
 Firmware is required by chipsets that execute device-side firmware. The
@@ -68,4 +92,4 @@ detach still require runtime validation on supported devices.
 ## Source layout
 
 - `wifikern/` contains the shared Wi-Fi core (`IOWifi7090Driver.c/.h`) and PCI/USB bus frontends (`IOWifi7090PCIDriver.c`, `IOWifi7090USBDriver.c`).
-- `brand/` contains vendor/chipset-specific adapters (currently Intel, Realtek, and Atheros). New Broadcom and MediaTek adapters belong there when implemented.
+- `wifiwifibrand/` contains vendor/chipset-specific adapters (currently Intel, Realtek, and Atheros). New Broadcom and MediaTek adapters belong there when implemented.
