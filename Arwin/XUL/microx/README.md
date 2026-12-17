@@ -24,8 +24,9 @@ failed services. The supervisor loads a bounded, whitespace-delimited service
 table from a protected configuration file. Service processes can run under
 dedicated UIDs/GIDs with supplementary groups reset before dropping privileges.
 
-The supervisor is built as `/usr/sbin/microx_supervisord` through
-`libexec/microx`. The `/etc/rc.d/microx` service starts it at boot when
+The IPC API is built and installed as `libmicrox_service` with
+`/usr/include/microx_service.h` through `lib/libmicrox_service`. The supervisor
+is built as `/usr/sbin/microx_supervisord` through `libexec/microx`. The `/etc/rc.d/microx` service starts it at boot when
 `microx_enable="YES"` is set in rc.conf. It is disabled by default; the
 administrator must create `/etc/microx/services.conf`, provision each service's
 runtime directory and permissions, and install the service executables.

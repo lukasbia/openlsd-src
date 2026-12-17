@@ -4,6 +4,8 @@ on:
     paths:
       - "Arwin/XUL/microx/**"
       - "Arwin/XUL/libexec/**"
+      - "Arwin/XUL/lib/libmicrox_service/**"
+      - "Arwin/XUL/lib/Makefile"
       - ".github/workflows/microx-service.yml"
   pull_request:
     paths:
