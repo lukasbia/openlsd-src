@@ -149,6 +149,15 @@ struct pci_user_bar_lease {
 
 TAILQ_HEAD(pci_user_bar_lease_head, pci_user_bar_lease);
 
+/*
+ * A lease whose reset or resource release fails must remain reachable.  The
+ * device stays busy and its BAR remains reserved; retaining the lease record
+ * also preserves the resource handle for diagnostics and future recovery.
+ * Entries are protected by bus_topo_lock.
+ */
+static struct pci_user_bar_lease_head pci_user_quarantine =
+    TAILQ_HEAD_INITIALIZER(pci_user_quarantine);
+
 struct pci_user_file {
 	struct pci_user_bar_lease_head leases;
 	u_int lease_count;
@@ -190,9 +199,13 @@ pci_user_file_dtor(void *arg)
 		file->lease_count--;
 		if (pci_user_release_bar_lease(lease) != 0) {
 			device_printf(lease->dev,
-			    "failed to release user PCI BAR lease; device pinned\n");
-			/* Keep the NewBus busy reference if release failed. */
-			free(lease, M_DEVBUF);
+			    "failed to release user PCI BAR lease; device quarantined\n");
+			/*
+			 * Keep the resource, device busy reference, and lease metadata.
+			 * Dropping the record here would make the reservation impossible
+			 * to inspect or recover without rebooting.
+			 */
+			TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
 		}
 	}
 	bus_topo_unlock();
