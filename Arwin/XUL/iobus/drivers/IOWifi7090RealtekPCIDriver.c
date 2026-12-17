@@ -67,14 +67,32 @@ iowifi7090_realtek_pci_detach(struct IOWifi7090Instance *instance,
 		(void)rtwn_pci_iowifi_detach((device_t)context);
 }
 
+static int
+iowifi7090_realtek_pci_suspend(struct IOWifi7090Instance *instance,
+    void *context)
+{
+	(void)instance;
+	return (context == NULL ? EINVAL :
+	    rtwn_pci_iowifi_suspend((device_t)context));
+}
+
+static int
+iowifi7090_realtek_pci_resume(struct IOWifi7090Instance *instance,
+    void *context)
+{
+	(void)instance;
+	return (context == NULL ? EINVAL :
+	    rtwn_pci_iowifi_resume((device_t)context));
+}
+
 static const struct IOWifi7090Backend iowifi7090_realtek_pci_backend = {
 	.name = "Realtek RTWN PCIe",
 	.vendor = IOWIFI7090_VENDOR_REALTEK,
 	.probe = iowifi7090_realtek_pci_probe,
 	.attach = iowifi7090_realtek_pci_attach,
 	.detach = iowifi7090_realtek_pci_detach,
-	.suspend = NULL,
-	.resume = NULL,
+	.suspend = iowifi7090_realtek_pci_suspend,
+	.resume = iowifi7090_realtek_pci_resume,
 	.start = NULL,
 	.stop = NULL,
 	.transmit = NULL,
