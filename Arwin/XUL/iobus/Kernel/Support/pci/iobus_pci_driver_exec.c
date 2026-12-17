@@ -72,11 +72,16 @@ main(int argc, char **argv)
         perror("open /dev/pci");
         return 1;
     }
-    if (fstat(pci_fd, &device_stat) < 0 ||
-        !S_ISCHR(device_stat.st_mode)) {
+    if (fstat(pci_fd, &device_stat) < 0) {
         saved = errno;
         close(pci_fd);
-        errno = saved != 0 ? saved : ENODEV;
+        errno = saved;
+        perror("stat /dev/pci");
+        return 1;
+    }
+    if (!S_ISCHR(device_stat.st_mode)) {
+        close(pci_fd);
+        errno = ENODEV;
         perror("/dev/pci is not a character device");
         return 1;
     }
