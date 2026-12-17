@@ -298,7 +298,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     struct child_state *states;
     struct sigaction sa;
     size_t i;
-    int status, failed = 0;
+    int status, failed = 0, failure_errno = 0;
     struct timespec now, delay = { .tv_sec = 0, .tv_nsec = 100000000L };
     if (!specs || count == 0 || count > MX_MAX_SERVICES) { errno = EINVAL; return -1; }
     states = calloc(count, sizeof(*states));
@@ -306,21 +306,27 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     memset(&sa, 0, sizeof(sa)); sa.sa_handler = stop_handler; sigemptyset(&sa.sa_mask);
     supervisor_stop = 0;
     if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) { free(states); return -1; }
+    /* Validate the entire table before starting any child process. */
     for (i = 0; i < count; i++) {
         size_t j;
         if (!specs[i].name || !specs[i].program || !specs[i].socket_path ||
-            specs[i].endpoint == 0 ||
-            (specs[i].drop_privileges && geteuid() != 0)) {
-            errno = EINVAL; failed = 1; break;
+            specs[i].endpoint == 0) {
+            failure_errno = EINVAL; failed = 1; break;
+        }
+        if (specs[i].drop_privileges && geteuid() != 0) {
+            failure_errno = EPERM; failed = 1; break;
         }
         for (j = 0; j < i; j++) {
             if (specs[i].endpoint == specs[j].endpoint ||
                 strcmp(specs[i].socket_path, specs[j].socket_path) == 0) {
-                errno = EEXIST; failed = 1; break;
+                failure_errno = EEXIST; failed = 1; break;
             }
         }
-        if (failed || start_child(&specs[i], &states[i]) < 0) {
-            failed = 1; break;
+        if (failed) break;
+    }
+    for (i = 0; i < count && !failed; i++) {
+        if (start_child(&specs[i], &states[i]) < 0) {
+            failure_errno = errno; failed = 1;
         }
     }
     while (!supervisor_stop && !failed) {
@@ -331,8 +337,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             if (states[i].pid == 0) {
                 if (states[i].next_start.tv_sec > now.tv_sec ||
                     (states[i].next_start.tv_sec == now.tv_sec && states[i].next_start.tv_nsec > now.tv_nsec)) continue;
-                if (specs[i].max_restarts && states[i].restarts >= specs[i].max_restarts) { failed = 1; break; }
-                if (start_child(&specs[i], &states[i]) < 0) { failed = 1; break; }
+                if (specs[i].max_restarts && states[i].restarts >= specs[i].max_restarts) { failure_errno = ELOOP; failed = 1; break; }
+                if (start_child(&specs[i], &states[i]) < 0) { failure_errno = errno; failed = 1; break; }
                 states[i].restarts++;
                 continue;
             }
@@ -342,7 +348,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
                 (void)unlink(specs[i].socket_path);
                 states[i].next_start = now;
                 add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
-            } else if (p < 0 && errno != EINTR) { failed = 1; break; }
+            } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
         }
     }
     for (i = 0; i < count; i++) if (states[i].pid > 0) (void)kill(states[i].pid, SIGTERM);
@@ -364,6 +370,6 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
         }
     }
     free(states);
-    if (failed) { errno = ECHILD; return -1; }
+    if (failed) { errno = failure_errno ? failure_errno : ECHILD; return -1; }
     return 0;
 }
