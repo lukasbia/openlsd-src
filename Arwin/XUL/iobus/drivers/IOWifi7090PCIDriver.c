@@ -1,0 +1,98 @@
+/*
+ * IOWifi7090PCIDriver.c
+ *
+ * PCI enumeration frontend for the XUL I/O Bus wireless-driver core.
+ * Chipset backends own device-specific resources and network-interface setup.
+ *
+ * Copyright (c) OpenLSD contributors.
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include <sys/param.h>
+#include <sys/bus.h>
+#include <sys/errno.h>
+#include <sys/kernel.h>
+#include <sys/module.h>
+#include <sys/systm.h>
+
+#include <dev/pci/pcivar.h>
+
+#include "IOWifi7090Driver.h"
+
+struct IOWifi7090PCISoftc {
+	struct IOWifi7090Instance *instance;
+};
+
+static void
+iowifi7090_pci_get_device(device_t dev, struct IOWifi7090Device *device)
+{
+	bzero(device, sizeof(*device));
+	device->transport = IOWIFI7090_TRANSPORT_PCIE;
+	device->vendor_id = pci_get_vendor(dev);
+	device->device_id = pci_get_device(dev);
+	device->subvendor_id = pci_get_subvendor(dev);
+	device->subdevice_id = pci_get_subdevice(dev);
+	device->revision = pci_get_revid(dev);
+	device->class_code = pci_get_class(dev);
+	device->subclass = pci_get_subclass(dev);
+	device->bus_device = dev;
+}
+
+static int
+iowifi7090_pci_probe(device_t dev)
+{
+	struct IOWifi7090Device device;
+
+	iowifi7090_pci_get_device(dev, &device);
+	if (IOWifi7090Probe(&device) != 0)
+		return (ENXIO);
+
+	device_set_desc(dev, "I/O Bus wireless network controller");
+	return (BUS_PROBE_DEFAULT);
+}
+
+static int
+iowifi7090_pci_attach(device_t dev)
+{
+	struct IOWifi7090PCISoftc *sc;
+	struct IOWifi7090Device device;
+	int error;
+
+	sc = device_get_softc(dev);
+	iowifi7090_pci_get_device(dev, &device);
+	error = IOWifi7090Attach(&device, &sc->instance);
+	if (error != 0) {
+		device_printf(dev, "no matching I/O Bus chipset backend: %d\n",
+		    error);
+		return (error);
+	}
+	return (0);
+}
+
+static int
+iowifi7090_pci_detach(device_t dev)
+{
+	struct IOWifi7090PCISoftc *sc;
+
+	sc = device_get_softc(dev);
+	IOWifi7090Detach(sc->instance);
+	sc->instance = NULL;
+	return (0);
+}
+
+static device_method_t iowifi7090_pci_methods[] = {
+	DEVMETHOD(device_probe, iowifi7090_pci_probe),
+	DEVMETHOD(device_attach, iowifi7090_pci_attach),
+	DEVMETHOD(device_detach, iowifi7090_pci_detach),
+	DEVMETHOD_END
+};
+
+static driver_t iowifi7090_pci_driver = {
+	"iowifi7090_pci",
+	iowifi7090_pci_methods,
+	sizeof(struct IOWifi7090PCISoftc)
+};
+
+DRIVER_MODULE(iowifi7090_pci, pci, iowifi7090_pci_driver, 0, 0);
+MODULE_VERSION(iowifi7090_pci, 1);
+MODULE_DEPEND(iowifi7090_pci, pci, 1, 1, 1);
