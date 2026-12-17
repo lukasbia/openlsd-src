@@ -2,6 +2,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 OpenLSD contributors
  * All rights reserved.
+ * OpenLSD modification notice: this is an OpenLSD addition to the
+ * modified FreeBSD-derived source tree; it is not upstream FreeBSD.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:

@@ -1,52 +1,72 @@
 # microx user-space service IPC
 
-This directory contains the first executable fault-containment layer for
-microx. A service runs in its own process and communicates over a local AF_UNIX
-SOCK_SEQPACKET endpoint. The supervisor is a separate process and restarts a
-service when it exits.
+This directory contains the user-process IPC/RPC runtime for microx. Each
+service runs in its own operating-system process and communicates over a local
+AF_UNIX SOCK_SEQPACKET endpoint. The supervisor monitors child processes and
+restarts failed services according to their configured restart limits.
 
 ## Build and test
 
-Run make to build libmicrox_service.a, or make test to build and run the
-transport and supervisor tests. The implementation uses POSIX process and
-socket APIs available on FreeBSD and Linux.
+- `make` builds `libmicrox_service.a` and the `microx_supervisord` runner.
+- `make example_echo_service` builds the sample service.
+- `make test` builds and runs the transport and supervisor tests.
+- `make clean` removes generated artifacts.
 
-## Service process
+The implementation uses POSIX process and socket APIs available on FreeBSD and
+Linux.
+
+## Run a supervised service
+
+Build the runner and sample service, then run:
+
+```sh
+./microx_supervisord echo 1 /tmp/microx-echo.sock ./example_echo_service
+```
+
+The runner supervises one configured process. The library API
+`microx_supervisor_run()` accepts up to 64 service specifications for an
+embedding supervisor. Send SIGINT or SIGTERM to stop the runner. Service
+arguments after the executable path are passed to that executable.
+
+## Service process and wire protocol
 
 A service registers one endpoint ID and a request callback. See
-example_echo_service.c for a complete echo endpoint. Clients call microx_call()
-with an explicit timeout. The wire format has a magic value, protocol version,
-message type, endpoint, request ID, status, and payload length. Integers are
-serialized in network byte order. The transport rejects unknown versions and
-types, mismatched endpoints and request IDs, truncated frames, and payloads
-larger than 64 KiB. Each request uses a new local socket connection; the
-service handles requests serially in this initial version.
+`example_echo_service.c` for a complete echo endpoint. Clients call
+`microx_call()` with an explicit timeout. The wire format contains a magic
+value, protocol version, message type, endpoint, request ID, status, and payload
+length. Integers are serialized in network byte order. The transport rejects
+unknown versions and types, mismatched endpoints and request IDs, truncated
+frames, and payloads larger than 64 KiB. Each request uses a new local socket
+connection; the service handles requests serially.
 
-## Supervision
+## Supervision and security boundary
 
-microx_supervisor_run() starts each configured service with fork() and execv(),
-detects process exit with waitpid(), removes a stale endpoint pathname, and
-restarts the service after a configurable delay. A restart limit can be
-configured per service; zero means unlimited restarts. SIGINT/SIGTERM stops
-the supervisor and terminates its child processes.
+The supervisor uses fork/exec and waitpid, removes stale socket paths after
+service exit, and restarts a process after a configurable delay. A nonzero
+restart limit bounds the number of restarts; zero means unlimited restarts.
+SIGINT/SIGTERM causes the supervisor to terminate its children.
 
-The socket is created with mode 0600. Deploy services under distinct OS user
-accounts and give each service only the filesystem/device permissions it needs.
-The endpoint number is a routing identifier, not a cryptographic capability;
-this initial implementation relies on local socket permissions and OS process
-isolation. It does not yet provide a privilege-dropping policy, per-client
-credential ACLs, concurrent request dispatch, durable state recovery, or
-health-check RPCs. Services must validate their own operation-specific payloads
-and make restart/recovery idempotent.
+The socket is created with mode 0600. Run services under distinct OS accounts
+and grant only the filesystem/device permissions they need. The endpoint number
+is a routing identifier, not a cryptographic capability. This implementation
+does not yet drop privileges, enforce per-client credential ACLs, provide
+health-check RPCs, or recover durable service state. Service handlers must
+validate operation-specific payloads and make restart recovery idempotent.
 
 ## Fault boundary
 
-A service crash or memory fault is confined to that service process; the
-supervisor can restart it without restarting unrelated service processes.
-This does not isolate arbitrary kernel source files. The existing kern/, vm/,
-and kernel IPC code still execute in the kernel address space. Scheduler,
-interrupt, core VM, and kernel IPC failures can still panic or corrupt the
-kernel. The new runtime is not yet wired into the boot sequence, and no existing
-BSD kernel component has been moved out of the kernel by this change. Migration
-must happen service by service, with a defined RPC contract and replacement of
-the original in-kernel implementation before claiming system-level isolation.
+A service process crash is isolated from unrelated processes; the supervisor
+can restart it without restarting those other services. This does not isolate
+arbitrary kernel source files. The existing kern/, vm/, and kernel IPC code
+still execute in the kernel address space. Scheduler, interrupt, core VM, and
+kernel IPC failures can still panic or corrupt the kernel. The runtime is not
+wired into boot, and no BSD kernel component has been migrated out of the
+kernel. System-level isolation requires migrating services one by one and
+replacing their in-kernel implementations with tested RPC contracts.
+
+## Modification and licensing notice
+
+This IPC runtime is an OpenLSD addition. The surrounding microx source group
+contains FreeBSD-derived files; their original copyright and license notices
+remain applicable and must be retained. See `Arwin/XUL/COPYRIGHT` and
+`Arwin/XUL/microx/MODIFICATIONS.md`.

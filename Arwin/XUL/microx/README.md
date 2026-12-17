@@ -22,37 +22,32 @@ The kern/ and vm/ files execute in kernel privilege and share kernel address
 space. A memory-corruption bug in one of them can still corrupt the kernel or
 panic the machine.
 
-The new service/ runtime provides a real process boundary for components
-that are migrated into separate user processes. It implements a versioned
-local RPC frame, bounded payloads, endpoint and request-ID validation,
-request/reply/error messages, client timeouts, and a supervisor that detects
-service exit, removes stale socket paths, and restarts services with a
-configurable delay and restart limit. See service/README.md for the API and
-current limitations.
+The service/ runtime provides a process boundary for components migrated into
+separate user processes. It implements a versioned local RPC frame, bounded
+payloads, endpoint and request-ID validation, request/reply/error messages,
+client timeouts, and a supervisor that detects service exit and restarts
+services with a configurable delay and restart limit.
 
-This is the first isolation layer, not a completed microkernel conversion.
-The runtime is not yet connected to the boot sequence, and no existing BSD
-kernel subsystem has been migrated out of the kernel by this change. The
-endpoint number is a routing ID rather than a cryptographic capability; local
-socket permissions are mode 0600. Deployments should use separate OS
-accounts and least-privilege filesystem/device access. The implementation does
-not yet provide privilege dropping, per-client credential ACLs, concurrent
-request dispatch, health-check RPCs, or durable service-state recovery.
+This is not a completed microkernel conversion. The runtime is not connected
+to the system boot sequence, and no existing BSD kernel subsystem has been
+migrated out of the kernel. The endpoint number is a routing ID rather than a
+cryptographic capability. The current runtime does not provide privilege
+dropping, per-client credential ACLs, health-check RPCs, or durable service
+state recovery.
 
 Kernel-critical mechanisms such as scheduling, interrupt handling, core VM,
 and kernel IPC remain trusted kernel components. A failure in those components
 can still panic or corrupt the kernel. Moving an eligible service out of kernel
 space requires replacing its in-kernel implementation with a defined RPC
-contract and testing its failure and recovery behavior; merely wrapping kernel
-C functions in messages is not isolation.
+contract and testing failure and recovery behavior; wrapping kernel C functions
+in messages does not provide isolation.
 
 ## Compatibility boundaries
 
 The presence of BSD IPC code does not provide Mach ports or Mach message
-semantics. Likewise, BSD process/thread structures and VM interfaces are not
-binary- or behavior-compatible with Mach task, thread, or VM APIs. Any
-compatibility layer must define explicit contracts and implement the missing
-semantics rather than relying on directory names.
+semantics. BSD process/thread structures and VM interfaces are not binary- or
+behavior-compatible with Mach task, thread, or VM APIs. Any compatibility
+layer must define explicit contracts and implement missing semantics.
 
 Architecture-specific VM and pmap backends, dependencies, and original
 FreeBSD build rules remain in their source locations under XUL/sys. The microx
@@ -67,8 +62,10 @@ failure behavior. Add tests for concurrency, malformed messages, service
 death, restart, and teardown paths. Keep changes to imported files minimal
 and traceable.
 
-## Provenance and licensing
+## Modification and licensing notice
 
-The source is FreeBSD-derived. Preserve upstream file headers and notices and
-review the applicable terms in XUL/COPYRIGHT and local component documentation
-before redistribution.
+This source tree has been modified for OpenLSD. See [MODIFICATIONS.md](MODIFICATIONS.md)
+for the scope of project changes and third-party provenance. Preserve upstream
+file headers and notices. Consult XUL/COPYRIGHT and each component's license
+before redistribution. The OpenLSD modification notice does not replace or
+supersede any upstream license or copyright notice.
