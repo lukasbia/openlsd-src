@@ -16,7 +16,7 @@ building the library, runner, echo example, and tests:
 - `make test` builds and runs transport, restart-limit, configuration, and
 fault-injection tests. The fault-injection test kills one service process and
 checks that its peer and supervisor remain responsive while the failed service
-is restarted.
+is restarted and the surviving worker process is terminated.
 - `make clean` removes generated artifacts.
 
 ## Service configuration
@@ -41,9 +41,9 @@ Each service's socket parent directory must already exist and be writable by
 the service UID/GID. Create a private directory for each service and set its
 ownership before enabling it. The socket itself is created with mode 0600.
 
-To enable the boot-time rc service, install the supervisor and rc script, place
+To enable the boot-time rc service, install the supervisor and rc script,
 copy `/etc/microx/services.conf.example` to `/etc/microx/services.conf`, edit
-that service table, then set
+the service table, then set
 `microx_enable="YES"` in `/etc/rc.conf`. The rc service starts the supervisor
 through `/usr/sbin/daemon`; SIGTERM/SIGINT cause the supervisor to stop its
 service process groups during shutdown. It is disabled by default.
@@ -81,7 +81,9 @@ The command-line runner defaults to ten restarts. A service may be launched
 under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
 The IPC server authenticates local peers and accepts only clients with the
 same effective UID as the service. This is a same-UID boundary, not a
-per-client capability or fine-grained ACL system.
+per-client capability or fine-grained ACL system. Services that deliberately
+create a new session can escape their supervisor's process group and need a
+separate containment mechanism.
 
 Handlers must validate operation-specific payloads and make restart recovery
 idempotent. Health-check RPCs and durable service-state recovery are not

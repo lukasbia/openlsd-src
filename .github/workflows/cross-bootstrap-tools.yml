@@ -1,5 +1,9 @@
 name: Cross-build Kernel
 
+concurrency:
+  group: cross-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, 'stable/[1-9][0-9]' ]

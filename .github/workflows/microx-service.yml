@@ -1,4 +1,8 @@
 name: microx service IPC
+
+concurrency:
+  group: microx-service-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     paths:
