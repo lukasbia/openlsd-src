@@ -1923,9 +1923,17 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 				}
 			}
 
-			if (pattern_buf == NULL ||
+			/*
+			 * A policy-bound descriptor may enumerate only its assigned
+			 * function.  Keep the ordinary pattern matching semantics,
+			 * but do not disclose other devices through PCIOCGETCONF.
+			 */
+			if ((!user_file->policy_bound ||
+			    pci_user_same_sel(&user_file->bound_sel,
+			    &dinfo->conf.pc_sel)) &&
+			    (pattern_buf == NULL ||
 			    pci_conf_match(cmd, pattern_buf, num_patterns,
-			    &dinfo->conf) == 0) {
+			    &dinfo->conf) == 0)) {
 				/*
 				 * If we've filled up the user's buffer,
 				 * break out at this point.  Since we've
