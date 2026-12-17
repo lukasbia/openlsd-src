@@ -37,7 +37,7 @@ static int fault_handler(uint32_t endpoint, uint64_t id, const void *request,
 {
     (void)endpoint; (void)id; (void)context;
     if (request_size == 5 && memcmp(request, "crash", 5) == 0)
-        raise(SIGSEGV);
+        raise(SIGKILL);
     if (request_size == 4 && memcmp(request, "ping", 4) == 0) {
         if (*reply_size < 4) { errno = EMSGSIZE; return -1; }
         memcpy(reply, "pong", 4); *reply_size = 4; return 0;

@@ -11,6 +11,8 @@ on:
     paths:
       - "Arwin/XUL/microx/**"
       - "Arwin/XUL/libexec/**"
+      - "Arwin/XUL/lib/libmicrox_service/**"
+      - "Arwin/XUL/lib/Makefile"
       - ".github/workflows/microx-service.yml"
 jobs:
   build-and-test:
@@ -25,3 +27,12 @@ jobs:
         run: sh -n Arwin/XUL/libexec/rc/rc.d/microx
       - name: Run IPC and supervisor tests
         run: make -C Arwin/XUL/microx/service test
+
+  sanitizer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          make -C Arwin/XUL/microx/service clean
+          make -C Arwin/XUL/microx/service test CFLAGS="-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer"
