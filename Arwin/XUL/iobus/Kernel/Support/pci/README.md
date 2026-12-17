@@ -41,6 +41,12 @@ through the following OpenLSD ioctls:
 
 - `PCIOCUSERLEASE` reserves an unclaimed BAR exclusively on the calling
   `/dev/pci` open file. It refuses devices with an attached kernel driver.
+- The privileged launcher first uses `PCIOCUSERBIND` to bind that open file
+  to one BDF, one non-root service UID, and an explicit BAR bitmask. The
+  binding cannot be changed after setup; only that UID can lease the selected
+  function and only BARs in the mask are accepted. A PCI function cannot be
+  bound or actively leased by another open file at the same time. Unbound
+  direct leases remain restricted to callers with `PRIV_DRIVER`.
 - Only PCIe functions with supported Function Level Reset (FLR) are eligible.
   The kernel resets the function before granting and releasing the BAR.
 - A NewBus busy reference pins the device and prevents probe, attach, detach,
@@ -52,6 +58,9 @@ through the following OpenLSD ioctls:
   and MSI-X is disabled and function-masked. Raw PCI configuration writes
   require `PRIV_DRIVER`, so an unprivileged driver cannot re-enable DMA or
   interrupts through configuration space.
+- A policy-bound descriptor may read PCI configuration space only for its
+  assigned BDF. The launcher also restricts the descriptor's ioctl allowlist,
+  excluding `PCIOCWRITE`, `PCIOCBARMMAP`, and unleased `PCIOCBARIO`.
 - `PCIOCUSERUNLEASE` releases one lease. Closing the final descriptor
   reference releases all remaining leases. A file is limited to 32 leases.
 - If reset, quiescing, or rollback fails during lease setup or release,
@@ -73,13 +82,17 @@ Leases are disabled by default. An administrator must explicitly set
 ## Crash-safe driver descriptor handoff
 
 Use `iobus_pci_driver_exec` to launch each driver service. The supervisor
-starts this small launcher as root; it opens `/dev/pci`, verifies the device
-node, places the descriptor at FD 3, clears close-on-exec, restricts its ioctl
-allowlist to `PCIOCGETCONF`, `PCIOCREAD`, `PCIOCUSERLEASE`,
-`PCIOCUSERUNLEASE`, and `PCIOCUSERBARIO`, closes unrelated descriptors,
-clears the inherited environment and supplementary groups, drops GID/UID,
-and then execs the driver with only `IOBUS_PCI_FD=3` added back. Raw PCI config
-writes and legacy BAR mapping ioctls are not delegated to the driver process.
+starts this small launcher as root. Its arguments include the target UID/GID,
+PCI domain/bus/device/function, allowed BAR mask, and driver executable. It
+opens `/dev/pci`, verifies the device node, binds the open file to that BDF,
+UID, and BAR mask with `PCIOCUSERBIND`, places the descriptor at FD 3, clears
+close-on-exec, then restricts the ioctl allowlist to `PCIOCGETCONF`,
+`PCIOCREAD`, `PCIOCUSERLEASE`, `PCIOCUSERUNLEASE`, and `PCIOCUSERBARIO`.
+It closes unrelated descriptors, clears the inherited environment and
+supplementary groups, drops GID/UID, and execs the driver. The service receives
+`IOBUS_PCI_FD=3` and the assigned BDF/BAR mask in `IOBUS_PCI_DOMAIN`,
+`IOBUS_PCI_BUS`, `IOBUS_PCI_DEVICE`, `IOBUS_PCI_FUNCTION`, and
+`IOBUS_PCI_BAR_MASK`. The privileged binding ioctl is not delegated.
 
 The user-space library `IOBusPCIResourceClient.h/.c` provides
 `IOBusPCIResourceEnumerate()`, `IOBusPCIResourceReadConfig()`, and
