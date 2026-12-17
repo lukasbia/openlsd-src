@@ -315,8 +315,10 @@ pci_user_reset_device(device_t dev)
 	    dinfo->cfg.pcie.pcie_location + PCIER_DEVICE_STA, 2);
 	if (status == 0xffff)
 		return (ENODEV);
-	if ((status & PCIEM_STA_TRANSACTION_PND) != 0)
-		return (EBUSY);
+	if ((status & PCIEM_STA_TRANSACTION_PND) != 0) {
+		error = pci_user_quiesce_device(dev);
+		return (error != 0 ? error : EBUSY);
+	}
 	return (pci_user_quiesce_device(dev));
 }
 
