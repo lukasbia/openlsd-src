@@ -231,6 +231,10 @@ pci_user_file_dtor(void *arg)
 	struct pci_user_bar_lease *lease, *next;
 
 	bus_topo_lock();
+	if (file->policy_bound) {
+		TAILQ_REMOVE(&pci_user_bound_files, file, bound_link);
+		file->policy_bound = false;
+	}
 	TAILQ_FOREACH_SAFE(lease, &file->leases, link, next) {
 		TAILQ_REMOVE(&file->leases, lease, link);
 		file->lease_count--;
@@ -279,6 +283,20 @@ pci_user_device_quarantined(device_t dev)
 }
 
 static bool
+pci_user_device_bound_by_other(struct pci_user_file *file,
+    const struct pcisel *sel)
+{
+	struct pci_user_file *other;
+
+	TAILQ_FOREACH(other, &pci_user_bound_files, bound_link) {
+		if (other != file && other->policy_bound &&
+		    pci_user_same_sel(&other->bound_sel, sel))
+			return (true);
+	}
+	return (false);
+}
+
+static bool
 pci_user_same_sel(const struct pcisel *a, const struct pcisel *b)
 {
 	return (a->pc_domain == b->pc_domain && a->pc_bus == b->pc_bus &&
@@ -321,7 +339,8 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request,
 	if (pcidev == NULL)
 		return (ENODEV);
 	if (device_is_attached(pcidev) ||
-	    pci_user_device_quarantined(pcidev))
+	    pci_user_device_quarantined(pcidev) ||
+	    pci_user_device_bound_by_other(file, &request->pul_sel))
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
@@ -440,7 +459,7 @@ pci_user_reset_device(device_t dev)
 
 static int
 pci_user_create_bar_lease(struct pci_user_file *file,
-    struct pci_user_lease *request)
+    struct pci_user_lease *request, struct thread *td)
 {
 	struct pci_user_bar_lease *lease;
 	struct pci_map *pm;
@@ -455,6 +474,19 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	if (request->pul_bar >= 6 ||
 	    (request->pul_flags & ~PCI_USER_LEASE_WRITE) != 0)
 		return (EINVAL);
+	if (file->policy_bound) {
+		if (td->td_ucred->cr_uid != file->bound_uid ||
+		    !pci_user_same_sel(&file->bound_sel, &request->pul_sel) ||
+		    (file->bound_bar_mask & (1U << request->pul_bar)) == 0)
+			return (EPERM);
+	} else {
+		error = securelevel_gt(td->td_ucred, 0);
+		if (error != 0)
+			return (error);
+		error = priv_check(td, PRIV_DRIVER);
+		if (error != 0)
+			return (error);
+	}
 
 	pcidev = pci_find_dbsf(request->pul_sel.pc_domain,
 	    request->pul_sel.pc_bus, request->pul_sel.pc_dev,
@@ -1892,7 +1924,7 @@ getconfexit:
 			error = EPERM;
 			break;
 		}
-		error = pci_user_create_bar_lease(user_file, user_lease);
+		error = pci_user_create_bar_lease(user_file, user_lease, td);
 		break;
 
 	case PCIOCUSERUNLEASE:
