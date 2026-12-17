@@ -43,14 +43,21 @@ Enable leases explicitly as administrator with
 
 Use `iobus_pci_driver_exec` to launch each isolated driver. Configure the
 supervisor entry with UID/GID `- -` so it starts the launcher as root. The
-launcher opens `/dev/pci`, places the descriptor at FD 3, limits its
-ioctl allowlist to PCI discovery, config reads, and leased BAR operations,
-closes unrelated descriptors, clears the inherited environment and all
-supplementary groups, drops GID/UID, and execs the driver with only
-`IOBUS_PCI_FD=3` added back. Raw config writes and legacy BAR mapping ioctls
-are not delegated.
-The driver calls `IOBusPCIResourceOpenFD()` to acquire a BAR lease. The
-resource library also exposes `IOBusPCIResourceEnumerate()` and
+launcher arguments are `UID GID DOMAIN BUS DEVICE FUNCTION BAR_MASK
+DRIVER [ARG ...]`. Before dropping privileges it binds the open descriptor
+with `PCIOCUSERBIND` to that single PCI function, the target non-root UID, and
+the permitted BAR mask. The kernel rejects leases for other functions or
+BARs, rejects a different UID, and prevents another open file from binding or
+leasing the same function concurrently. Configuration reads are scoped to
+the assigned BDF. The launcher then limits its ioctl allowlist to PCI
+discovery, config reads, and leased BAR operations, closes unrelated
+descriptors, clears the inherited environment and all supplementary groups,
+drops GID/UID, and execs the driver. Raw config writes and legacy BAR mapping
+ioctls are not delegated.
+The driver receives `IOBUS_PCI_FD=3` plus `IOBUS_PCI_DOMAIN`,
+`IOBUS_PCI_BUS`, `IOBUS_PCI_DEVICE`, `IOBUS_PCI_FUNCTION`, and
+`IOBUS_PCI_BAR_MASK`. It calls `IOBusPCIResourceOpenFD()` to acquire a BAR
+lease. The resource library also exposes `IOBusPCIResourceEnumerate()` and
 `IOBusPCIResourceReadConfig()` on the inherited descriptor, so driver code
 does not need a separate discovery broker.
 
