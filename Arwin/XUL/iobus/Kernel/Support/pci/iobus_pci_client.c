@@ -76,15 +76,6 @@ main(int argc, char **argv)
 
     if (argc == 3 && strcmp(argv[2], "list") == 0)
         return list_devices(argv[1]);
-    if (argc == 8 && strcmp(argv[2], "read") == 0 &&
-        parse_number(argv[3], 65535, &domain) == 0 &&
-        parse_number(argv[4], 255, &bus) == 0 &&
-        parse_number(argv[5], 31, &device) == 0 &&
-        parse_number(argv[6], 7, &function) == 0 &&
-        parse_number(argv[7], 255, &reg) == 0) {
-        fprintf(stderr, "read syntax requires WIDTH as the final argument\n");
-        return 64;
-    }
     if (argc == 9 && strcmp(argv[2], "read") == 0 &&
         parse_number(argv[3], 65535, &domain) == 0 &&
         parse_number(argv[4], 255, &bus) == 0 &&

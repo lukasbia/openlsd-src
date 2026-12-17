@@ -25,7 +25,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "../../../../../microx/service/microx_service.h"
+#include "../../../../microx/service/microx_service.h"
 #include "../../IOBusPCIBrokerProtocol.h"
 
 #define PCI_BROKER_BATCH IOBUS_PCI_MAX_PAGE
