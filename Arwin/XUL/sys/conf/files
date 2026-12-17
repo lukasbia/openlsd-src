@@ -3901,7 +3901,7 @@ gnu/gcov/gcov_fs.c		optional gcov  lindebugfs \
 	compile-with "${LINUXKPI_C}"
 gnu/gcov/gcov_subr.c		optional gcov
 
-kern/bus_if.m			standard
+../idskit/Kernel/bus_if.m		standard
 kern/clock_if.m			standard
 kern/coredump_vnode.c		standard
 kern/cpufreq_if.m		standard
@@ -4013,7 +4013,7 @@ kern/subr_asan.c		optional kasan \
 kern/subr_autoconf.c		standard
 kern/subr_blist.c		standard
 kern/subr_boot.c		standard
-kern/subr_bus.c			standard
+../idskit/Kernel/subr_bus.c		standard
 kern/subr_bus_dma.c		standard
 kern/subr_bufring.c		standard
 kern/subr_capability.c		standard
