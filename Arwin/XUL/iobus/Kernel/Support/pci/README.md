@@ -13,22 +13,29 @@ the imported `/dev/pci` ioctl interface and MicroX's AF_UNIX RPC transport.
   checked before dispatch.
 - Serialize the broker ABI in network byte order. It does not expose native
   FreeBSD `struct pci_conf` or `struct pci_io` layouts over IPC.
-- Reject all other operation IDs. There is no configuration write operation.
+- Acquire and release per-open BAR leases through kernel ioctls.
+- Perform bounded BAR register reads and explicit write-lease register writes.
+- Reject raw PCI configuration writes, raw BAR mappings, DMA, and interrupt
+  operations.
 
 The broker opens `/dev/pci` while privileged, verifies it is a character
 device, then resets supplementary groups and drops to the configured
 non-root UID/GID before accepting IPC. The kernel permits writable opens for
 the constrained lease ABI at elevated securelevel; raw PCI configuration
 writes retain both securelevel and `PRIV_DRIVER` checks. The open descriptor
-remains private to the broker. Its only RPC handlers are enumeration and
-bounded configuration reads. The socket directory must be owned by the service UID/GID, owner
+remains private to the broker. Each broker instance should run under the
+same dedicated UID as exactly one driver service, with a distinct socket path.
+MicroX accepts only same-effective-UID peers, so separate broker instances
+provide a coarse per-driver boundary. Do not reuse one UID for unrelated
+drivers. The socket directory must be owned by the service UID/GID, owner
 writable, and not group/world writable. MicroX also enforces same-effective-UID
 peer authentication.
 
-Use one dedicated `iobus` account for this broker and the driver-service
-processes that need to query PCI. The current MicroX transport authenticates
-only by effective UID, so every process sharing that UID can invoke the same
-read-only broker API. Do not run unrelated services under that identity.
+Use a distinct non-root UID/GID for each driver and its matching broker
+instance. The broker opens `/dev/pci` while privileged, then drops to that
+driver identity. The driver's IPC client can access only the broker socket
+owned by that identity. Every process sharing that UID can invoke the same
+broker API, so do not reuse the identity for unrelated services.
 
 ## Build and run
 
@@ -55,8 +62,9 @@ iobus_pci_client /var/run/iobus/pci.sock read 0 0 0 0 0 4
 ```
 
 The library API in `IOBusPCIBrokerClient.h` is intended for driver services.
-The protocol codec has portable unit tests and does not require FreeBSD
-headers.
+It supports enumeration, config reads, BAR lease acquisition/release, and
+bounded BAR register access. The protocol codec has portable unit tests and
+does not require FreeBSD headers.
 
 ## Kernel-side BAR leases
 
@@ -80,12 +88,11 @@ leases using NewBus resource allocation:
 
 Leases are disabled by default. An administrator must explicitly set
 `hw.pci.user_lease_enable=1` after reviewing which services can open `/dev/pci`.
-The direct user-space API is `IOBusPCIResourceClient.h` and
-`IOBusPCIResourceClient.c`. On FreeBSD, build it with
-`make libiobus_pci_resource.a` from `Arwin/XUL/microx/service`. The API opens
-`/dev/pci` read/write, acquires a lease, performs register accesses, and
-releases the lease on close. The kernel still enforces per-open lease ownership;
-a lease ID from one descriptor cannot be used with another descriptor.
+The direct user-space API `IOBusPCIResourceClient.h/.c` is available for
+privileged diagnostics. For isolated drivers, use the broker API in
+`IOBusPCIBrokerClient.h`: the driver never opens `/dev/pci` and cannot access
+another broker instance's per-open leases. The protocol codec tests exercise
+lease, unlease, and BAR-I/O framing.
 
 Grant `/dev/pci` access only to the specific driver-service identity through
 devfs permissions. Use a distinct UID per driver service. Writable raw PCI
