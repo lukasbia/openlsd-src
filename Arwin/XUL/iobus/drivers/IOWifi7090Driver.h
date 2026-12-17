@@ -73,6 +73,7 @@ struct IOWifi7090Backend {
 /* Backend registration is normally performed during module load. */
 int IOWifi7090BackendRegister(const struct IOWifi7090Backend *);
 int IOWifi7090BackendUnregister(const struct IOWifi7090Backend *);
+int IOWifi7090Probe(const struct IOWifi7090Device *);
 
 /* Bus-neutral vendor-family recognition. Exact matching belongs to probe(). */
 enum IOWifi7090Vendor IOWifi7090MatchPCI(uint16_t, uint16_t, uint8_t,
