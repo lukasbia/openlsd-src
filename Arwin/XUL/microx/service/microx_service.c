@@ -350,11 +350,7 @@ struct child_state { pid_t pid; pid_t pgid; unsigned restarts; struct timespec n
 static void
 close_inherited_fds(void)
 {
-#if defined(__FreeBSD__) || defined(__DragonFly__) || defined(__OpenBSD__) || \
-    defined(__NetBSD__) || defined(__APPLE__)
-    closefrom(3);
-    return;
-#elif defined(__linux__) && defined(SYS_close_range)
+#if defined(__linux__) && defined(SYS_close_range)
     if (syscall(SYS_close_range, 3U, ~0U, 0U) == 0)
         return;
 #endif
