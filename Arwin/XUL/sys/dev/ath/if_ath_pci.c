@@ -59,6 +59,8 @@
 #include <net80211/ieee80211_var.h>
 
 #include <dev/ath/if_athvar.h>
+#include <dev/ath/if_ath_pci_var.h>
+#include <dev/ath/if_ath_pci_iowifi.h>
 
 #include <dev/pci/pcivar.h>
 #include <dev/pci/pcireg.h>
@@ -73,12 +75,6 @@
  * PCI glue.
  */
 
-struct ath_pci_softc {
-	struct ath_softc	sc_sc;
-	struct resource		*sc_sr;		/* memory resource */
-	struct resource		*sc_irq;	/* irq resource */
-	void			*sc_ih;		/* interrupt handler */
-};
 
 #define	PCI_VDEVICE(v, d)			\
 	PCI_DEV(v,d)
@@ -171,6 +167,7 @@ ath_pci_attach(device_t dev)
 #endif
 	const struct pci_device_table *pd;
 
+	bzero(psc, sizeof(*psc));
 	sc->sc_dev = dev;
 
 	/* Do this lookup anyway; figure out what to do with it later */
@@ -335,15 +332,6 @@ ath_pci_detach(device_t dev)
 }
 
 static int
-ath_pci_shutdown(device_t dev)
-{
-	struct ath_pci_softc *psc = device_get_softc(dev);
-
-	ath_shutdown(&psc->sc_sc);
-	return (0);
-}
-
-static int
 ath_pci_suspend(device_t dev)
 {
 	struct ath_pci_softc *psc = device_get_softc(dev);
@@ -368,25 +356,32 @@ ath_pci_resume(device_t dev)
 	return (0);
 }
 
-static device_method_t ath_pci_methods[] = {
-	/* Device interface */
-	DEVMETHOD(device_probe,		ath_pci_probe),
-	DEVMETHOD(device_attach,	ath_pci_attach),
-	DEVMETHOD(device_detach,	ath_pci_detach),
-	DEVMETHOD(device_shutdown,	ath_pci_shutdown),
-	DEVMETHOD(device_suspend,	ath_pci_suspend),
-	DEVMETHOD(device_resume,	ath_pci_resume),
-	{ 0,0 }
-};
+int
+ath_pci_iowifi_probe(device_t dev)
+{
+	return (ath_pci_probe(dev) == BUS_PROBE_DEFAULT ? 0 : ENXIO);
+}
 
-static driver_t ath_pci_driver = {
-	"ath",
-	ath_pci_methods,
-	sizeof (struct ath_pci_softc)
-};
+int
+ath_pci_iowifi_attach(device_t dev)
+{
+	return (ath_pci_attach(dev));
+}
 
-DRIVER_MODULE(if_ath_pci, pci, ath_pci_driver, 0, 0);
-MODULE_VERSION(if_ath_pci, 1);
-MODULE_DEPEND(if_ath_pci, wlan, 1, 1, 1);		/* 802.11 media layer */
-MODULE_DEPEND(if_ath_pci, ath_main, 1, 1, 1);	/* if_ath driver */
-MODULE_DEPEND(if_ath_pci, ath_hal, 1, 1, 1);	/* ath HAL */
+int
+ath_pci_iowifi_detach(device_t dev)
+{
+	return (ath_pci_detach(dev));
+}
+
+int
+ath_pci_iowifi_suspend(device_t dev)
+{
+	return (ath_pci_suspend(dev));
+}
+
+int
+ath_pci_iowifi_resume(device_t dev)
+{
+	return (ath_pci_resume(dev));
+}
