@@ -36,6 +36,19 @@ put32(uint8_t *p, uint32_t v)
     p[3] = (uint8_t)v;
 }
 
+static uint64_t
+get64(const uint8_t *p)
+{
+    return ((uint64_t)get32(p) << 32) | get32(p + 4);
+}
+
+static void
+put64(uint8_t *p, uint64_t v)
+{
+    put32(p, (uint32_t)(v >> 32));
+    put32(p + 4, (uint32_t)v);
+}
+
 static int
 valid_bdf(const struct iobus_pci_request *r)
 {
@@ -52,8 +65,8 @@ IOBusPCIDecodeRequest(const void *buffer, size_t size,
         errno = EINVAL;
         return -1;
     }
-    if (get16(p) != IOBUS_PCI_PROTOCOL_VERSION || p[14] != 0 ||
-        p[15] != 0 || get32(p + 28) != 0) {
+    if (get16(p) != IOBUS_PCI_PROTOCOL_VERSION || get16(p + 14) != 0 ||
+        get32(p + 36) != 0) {
         errno = EPROTO;
         return -1;
     }
@@ -65,14 +78,19 @@ IOBusPCIDecodeRequest(const void *buffer, size_t size,
     request->function = p[10];
     request->width = p[11];
     request->reg = get16(p + 12);
-    request->offset = get32(p + 16);
-    request->generation = get32(p + 20);
-    request->limit = get32(p + 24);
+    request->offset = get64(p + 16);
+    request->generation = get32(p + 24);
+    request->limit = get32(p + 28);
+    request->flags = get32(p + 32);
+    request->lease_id = get64(p + 40);
+    request->value = get64(p + 48);
 
     if (request->operation == IOBUS_PCI_OP_ENUMERATE) {
         if (request->domain != 0 || request->bus != 0 ||
             request->device != 0 || request->function != 0 ||
             request->width != 0 || request->reg != 0 ||
+            request->offset > UINT32_MAX || request->flags != 0 ||
+            request->lease_id != 0 || request->value != 0 ||
             request->limit == 0 || request->limit > IOBUS_PCI_MAX_PAGE) {
             errno = EINVAL;
             return -1;
@@ -84,7 +102,42 @@ IOBusPCIDecodeRequest(const void *buffer, size_t size,
             (request->reg & (request->width - 1)) != 0 ||
             request->reg + request->width > 256 ||
             request->offset != 0 || request->generation != 0 ||
-            request->limit != 0) {
+            request->limit != 0 || request->flags != 0 ||
+            request->lease_id != 0 || request->value != 0) {
+            errno = EINVAL;
+            return -1;
+        }
+    } else if (request->operation == IOBUS_PCI_OP_LEASE_BAR) {
+        if (!valid_bdf(request) || request->reg > 5 ||
+            request->width != 0 || request->offset != 0 ||
+            request->generation != 0 || request->limit != 0 ||
+            (request->flags & ~1u) != 0 ||
+            request->lease_id != 0 || request->value != 0) {
+            errno = EINVAL;
+            return -1;
+        }
+    } else if (request->operation == IOBUS_PCI_OP_UNLEASE_BAR) {
+        if (request->domain != 0 || request->bus != 0 ||
+            request->device != 0 || request->function != 0 ||
+            request->width != 0 || request->reg != 0 ||
+            request->offset != 0 || request->generation != 0 ||
+            request->limit != 0 || request->flags != 0 ||
+            request->lease_id == 0 || request->value != 0) {
+            errno = EINVAL;
+            return -1;
+        }
+    } else if (request->operation == IOBUS_PCI_OP_BAR_IO) {
+        if (request->domain != 0 || request->bus != 0 ||
+            request->device != 0 || request->function != 0 ||
+            request->reg != 0 || request->generation != 0 ||
+            request->limit != 0 || request->lease_id == 0 ||
+            (request->width != 1 && request->width != 2 &&
+             request->width != 4 && request->width != 8) ||
+            (request->flags != IOBUS_PCI_BAR_READ &&
+             request->flags != IOBUS_PCI_BAR_WRITE) ||
+            (request->offset & (request->width - 1)) != 0 ||
+            request->offset > UINT64_MAX - request->width ||
+            (request->flags == IOBUS_PCI_BAR_READ && request->value != 0)) {
             errno = EINVAL;
             return -1;
         }
@@ -116,9 +169,12 @@ IOBusPCIEncodeRequest(void *buffer, size_t size,
     temporary[10] = request->function;
     temporary[11] = request->width;
     put16(temporary + 12, request->reg);
-    put32(temporary + 16, request->offset);
-    put32(temporary + 20, request->generation);
-    put32(temporary + 24, request->limit);
+    put64(temporary + 16, request->offset);
+    put32(temporary + 24, request->generation);
+    put32(temporary + 28, request->limit);
+    put32(temporary + 32, request->flags);
+    put64(temporary + 40, request->lease_id);
+    put64(temporary + 48, request->value);
     if (IOBusPCIDecodeRequest(temporary, sizeof(temporary), &checked) < 0)
         return -1;
     memcpy(p, temporary, sizeof(temporary));
@@ -266,5 +322,103 @@ IOBusPCIDecodeConfigValue(const void *buffer, size_t size, uint32_t *value)
         return -1;
     }
     *value = get32(p + 4);
+    return 0;
+}
+
+
+int
+IOBusPCIEncodeLease(void *buffer, size_t size, uint64_t lease_id,
+    uint64_t length)
+{
+    uint8_t *p = buffer;
+
+    if (p == NULL || size < 24 || lease_id == 0 || length == 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    memset(p, 0, 24);
+    put16(p, IOBUS_PCI_PROTOCOL_VERSION);
+    put16(p + 2, IOBUS_PCI_OP_LEASE_BAR);
+    put64(p + 4, lease_id);
+    put64(p + 12, length);
+    return 24;
+}
+
+int
+IOBusPCIDecodeLease(const void *buffer, size_t size, uint64_t *lease_id,
+    uint64_t *length)
+{
+    const uint8_t *p = buffer;
+
+    if (p == NULL || lease_id == NULL || length == NULL || size != 24 ||
+        get16(p) != IOBUS_PCI_PROTOCOL_VERSION ||
+        get16(p + 2) != IOBUS_PCI_OP_LEASE_BAR || get32(p + 20) != 0 ||
+        get64(p + 4) == 0 || get64(p + 12) == 0) {
+        errno = EPROTO;
+        return -1;
+    }
+    *lease_id = get64(p + 4);
+    *length = get64(p + 12);
+    return 0;
+}
+
+int
+IOBusPCIEncodeUnlease(void *buffer, size_t size)
+{
+    uint8_t *p = buffer;
+
+    if (p == NULL || size < 8) {
+        errno = EINVAL;
+        return -1;
+    }
+    memset(p, 0, 8);
+    put16(p, IOBUS_PCI_PROTOCOL_VERSION);
+    put16(p + 2, IOBUS_PCI_OP_UNLEASE_BAR);
+    return 8;
+}
+
+int
+IOBusPCIDecodeUnlease(const void *buffer, size_t size)
+{
+    const uint8_t *p = buffer;
+
+    if (p == NULL || size != 8 ||
+        get16(p) != IOBUS_PCI_PROTOCOL_VERSION ||
+        get16(p + 2) != IOBUS_PCI_OP_UNLEASE_BAR || get32(p + 4) != 0) {
+        errno = EPROTO;
+        return -1;
+    }
+    return 0;
+}
+
+int
+IOBusPCIEncodeBarValue(void *buffer, size_t size, uint64_t value)
+{
+    uint8_t *p = buffer;
+
+    if (p == NULL || size < 24) {
+        errno = EINVAL;
+        return -1;
+    }
+    memset(p, 0, 24);
+    put16(p, IOBUS_PCI_PROTOCOL_VERSION);
+    put16(p + 2, IOBUS_PCI_OP_BAR_IO);
+    put64(p + 4, value);
+    return 24;
+}
+
+int
+IOBusPCIDecodeBarValue(const void *buffer, size_t size, uint64_t *value)
+{
+    const uint8_t *p = buffer;
+
+    if (p == NULL || value == NULL || size != 24 ||
+        get16(p) != IOBUS_PCI_PROTOCOL_VERSION ||
+        get16(p + 2) != IOBUS_PCI_OP_BAR_IO ||
+        get64(p + 12) != 0 || get32(p + 20) != 0) {
+        errno = EPROTO;
+        return -1;
+    }
+    *value = get64(p + 4);
     return 0;
 }
