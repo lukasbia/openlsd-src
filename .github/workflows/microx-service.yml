@@ -7,6 +7,9 @@ on:
   push:
     paths:
       - "Arwin/XUL/microx/**"
+      - "Arwin/XUL/iobus/Kernel/IOBusPCIBroker*"
+      - "Arwin/XUL/iobus/Kernel/Support/pci/iobus_pci_*"
+      - "Arwin/XUL/iobus/Kernel/Support/pci/tests/**"
       - "Arwin/XUL/libexec/**"
       - "Arwin/XUL/lib/libmicrox_service/**"
       - "Arwin/XUL/lib/Makefile"
