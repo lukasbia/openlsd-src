@@ -58,25 +58,41 @@ The library API in `IOBusPCIBrokerClient.h` is intended for driver services.
 The protocol codec has portable unit tests and does not require FreeBSD
 headers.
 
-## Kernel-side BAR guard
+## Kernel-side BAR leases
 
-The imported `pci_user.c` now rejects `PCIOCBARMMAP` and `PCIOCBARIO`
-requests when the target PCI function has an attached kernel driver. The
-attached-state check and each BAR operation run under the PCI topology lock,
-preventing a NewBus attach/detach transition from racing an individual raw BAR
-operation. This protects bound kernel drivers from the legacy `/dev/pci`
-resource path.
+The imported FreeBSD `pci_user.c` now implements per-open BAR resource
+leases using NewBus resource allocation:
 
-This is not a persistent lease. An unattached device can still be accessed by
-a process that has permission to open `/dev/pci` read/write, and the MicroX
-broker does not currently forward BAR operations. Keep `/dev/pci` restricted
-to root.
+- `PCIOCUSERLEASE` reserves an unclaimed BAR exclusively on the calling
+  `/dev/pci` descriptor. It refuses devices with an attached kernel driver.
+- The lease holds a NewBus busy reference, so `device_detach()` and device
+  deletion are rejected while a process owns the resource.
+- `PCIOCUSERBARIO` provides aligned, bounds-checked 1-, 2-, 4-, and 8-byte
+  register accesses. Writes require a lease created with
+  `PCI_USER_LEASE_WRITE`; 8-byte I/O-port accesses are rejected.
+- `PCIOCUSERUNLEASE` releases one lease. Closing the descriptor releases all
+  remaining leases. A descriptor may own at most 32 leases.
+- Raw BAR mapping (`PCIOCBARMMAP`) and unleased BAR I/O (`PCIOCBARIO`) are
+  disabled. Raw PCI configuration writes require `PRIV_DRIVER`.
 
-## Not yet implemented
+The direct user-space API is `IOBusPCIResourceClient.h` and
+`IOBusPCIResourceClient.c`. On FreeBSD, build it with
+`make libiobus_pci_resource.a` from `Arwin/XUL/microx/service`. The API opens
+`/dev/pci` read/write, acquires a lease, performs register accesses, and
+releases the lease on close. The kernel still enforces per-open lease ownership;
+a lease ID from one descriptor cannot be used with another descriptor.
 
-This remains a PCI discovery/configuration boundary, not a complete user-space
-driver framework. It does not grant per-open BAR leases, map BAR resources
-through a revocable handle, allocate DMA-safe memory, establish IOMMU domains,
-route interrupts/MSI/MSI-X, quiesce or detach a kernel driver, or provide
-hot-unplug lifetime handles. Wi-Fi drivers cannot yet be moved out of the
-kernel on the strength of this broker alone.
+Grant `/dev/pci` access only to the specific driver-service identity through
+devfs permissions. Use a distinct UID per driver service. Writable raw PCI
+configuration operations remain restricted by `PRIV_DRIVER`; the lease API
+does not expose those operations.
+
+## Remaining isolation requirements
+
+This implementation only reserves and accesses BAR registers. It does not
+provide DMA-safe allocations, IOMMU domain setup, interrupt/MSI/MSI-X
+registration or delivery, device reset and firmware lifecycle, power
+management, or high-throughput memory mapping. It is therefore not sufficient
+to run Intel, Realtek, or other Wi-Fi drivers in user space. Keep those drivers
+in the kernel until DMA and interrupt isolation have real implementations and
+hardware/virtual-device tests.
