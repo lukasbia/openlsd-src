@@ -75,10 +75,11 @@ Leases are disabled by default. An administrator must explicitly set
 Use `iobus_pci_driver_exec` to launch each driver service. The supervisor
 starts this small launcher as root; it opens `/dev/pci`, verifies the device
 node, places the descriptor at FD 3, clears close-on-exec, restricts its ioctl
-allowlist to discovery, config reads, and leased BAR operations, closes
-unrelated descriptors, clears supplementary groups, drops GID/UID, and then
-execs the driver. Raw PCI config writes and legacy BAR mapping ioctls are not
-delegated to the driver process.
+allowlist to `PCIOCGETCONF`, `PCIOCREAD`, `PCIOCUSERLEASE`,
+`PCIOCUSERUNLEASE`, and `PCIOCUSERBARIO`, closes unrelated descriptors,
+clears supplementary groups, drops GID/UID, and then execs the driver. Raw PCI
+config writes and legacy BAR mapping ioctls are not delegated to the driver
+process.
 The driver receives `IOBUS_PCI_FD=3`.
 
 The user-space library `IOBusPCIResourceClient.h/.c` provides
