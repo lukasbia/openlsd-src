@@ -13,6 +13,8 @@
 
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/capsicum.h>
+#include <sys/pciio.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -48,6 +50,13 @@ int
 main(int argc, char **argv)
 {
     struct stat device_stat;
+    cap_ioctl_t allowed_ioctls[] = {
+        PCIOCGETCONF,
+        PCIOCREAD,
+        PCIOCUSERLEASE,
+        PCIOCUSERUNLEASE,
+        PCIOCUSERBARIO
+    };
     unsigned long uid_value, gid_value;
     uid_t target_uid;
     gid_t target_gid;
@@ -96,6 +105,18 @@ main(int argc, char **argv)
     } else if (fcntl(pci_fd, F_SETFD, 0) < 0) {
         perror("clear close-on-exec on /dev/pci");
         close(pci_fd);
+        return 1;
+    }
+
+    /*
+     * Restrict the inherited descriptor to the exact discovery and leased
+     * BAR operations used by IOBusPCIResourceClient.  In particular, raw
+     * PCI configuration writes and legacy BAR mappings are not delegated.
+     */
+    if (cap_ioctls_limit(3, allowed_ioctls,
+        sizeof(allowed_ioctls) / sizeof(allowed_ioctls[0])) < 0) {
+        perror("limit /dev/pci ioctls");
+        close(3);
         return 1;
     }
 
