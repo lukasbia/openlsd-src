@@ -19,7 +19,7 @@
 #include <sys/module.h>
 
 #include "IOWifi7090Driver.h"
-#include <dev/rtwn/pci/rtwn_pci_attach.h>
+#include <dev/rtwn/pci/rtwn_pci_iowifi.h>
 
 static int
 iowifi7090_realtek_pci_probe(const struct IOWifi7090Device *device)
