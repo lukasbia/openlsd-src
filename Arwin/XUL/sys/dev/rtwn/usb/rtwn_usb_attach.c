@@ -506,8 +506,7 @@ rtwn_usb_iowifi_suspend(device_t dev)
 {
 	struct rtwn_usb_softc *uc = device_get_softc(dev);
 
-	rtwn_suspend(&uc->uc_sc);
-	return (0);
+	return (rtwn_usb_suspend(dev));
 }
 
 int
@@ -515,6 +514,4 @@ rtwn_usb_iowifi_resume(device_t dev)
 {
 	struct rtwn_usb_softc *uc = device_get_softc(dev);
 
-	rtwn_resume(&uc->uc_sc);
-	return (0);
-}
+	return (rtwn_usb_resume(dev));}
