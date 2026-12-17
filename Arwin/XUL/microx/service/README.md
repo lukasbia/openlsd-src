@@ -45,7 +45,7 @@ Enable leases explicitly as administrator with
 Use `iobus_pci_driver_exec` to launch each isolated driver. Configure the
 supervisor entry with UID/GID `- -` so it starts the launcher as root. The
 launcher arguments are `UID GID DOMAIN BUS DEVICE FUNCTION BAR_MASK
-DRIVER [ARG ...]`. Before dropping privileges it binds the open descriptor
+DRIVER [ARG ...]`; numeric fields are decimal and BAR_MASK bit N permits BAR N. Before dropping privileges it binds the open descriptor
 with `PCIOCUSERBIND` to that single PCI function, the target non-root UID, and
 the permitted BAR mask. The kernel restricts every delegated ioctl to that UID,
 rejects leases for other functions or BARs, and prevents another open file
