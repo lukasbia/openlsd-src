@@ -280,15 +280,17 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
     if (fd < 0) return -1;
     if (set_nosigpipe(fd) < 0) { saved = errno; close(fd); errno = saved; return -1; }
     flags = fcntl(fd, F_GETFL, 0);
-    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
+        goto fail;
     rc = connect(fd, (struct sockaddr *)&sun, len);
-    if (rc < 0 && errno == EINPROGRESS) {
+    if (rc < 0 && (errno == EINPROGRESS || errno == EAGAIN)) {
         if (wait_fd(fd, POLLOUT, timeout_ms) < 0) goto fail;
         { int error = 0; socklen_t elen = sizeof(error);
           if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &elen) < 0) goto fail;
           if (error) { errno = error; goto fail; } }
     } else if (rc < 0) goto fail;
-    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags);
+    if (fcntl(fd, F_SETFL, flags) < 0)
+        goto fail;
     id = __sync_fetch_and_add(&next_id, 1);
     if (id == 0) id = __sync_fetch_and_add(&next_id, 1);
     if (send_packet(fd, MICROX_IPC_F_REQUEST, endpoint, id, 0, request, request_size) < 0) goto fail;
@@ -381,6 +383,10 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             !specs[i].socket_path || specs[i].socket_path[0] != '/' ||
             strlen(specs[i].socket_path) >= sizeof(((struct sockaddr_un *)0)->sun_path) ||
             specs[i].endpoint == 0) {
+            failure_errno = EINVAL; failed = 1; break;
+        }
+        if (specs[i].drop_privileges &&
+            (specs[i].run_uid == 0 || specs[i].run_gid == 0)) {
             failure_errno = EINVAL; failed = 1; break;
         }
         if (specs[i].drop_privileges && geteuid() != 0) {
