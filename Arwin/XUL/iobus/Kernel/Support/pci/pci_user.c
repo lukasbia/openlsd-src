@@ -1600,8 +1600,9 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	 * Use bus topology lock to ensure that the pci list of devies doesn't
 	 * change while we're traversing the list, in some cases multiple times.
 	 */
-	if (cmd == PCIOCUSERBIND || cmd == PCIOCUSERLEASE ||
-	    cmd == PCIOCUSERUNLEASE || cmd == PCIOCUSERBARIO) {
+	if (cmd == PCIOCREAD || cmd == PCIOCUSERBIND ||
+	    cmd == PCIOCUSERLEASE || cmd == PCIOCUSERUNLEASE ||
+	    cmd == PCIOCUSERBARIO) {
 		error = devfs_get_cdevpriv((void **)&user_file);
 		if (error != 0)
 			return (error);
@@ -1860,6 +1861,11 @@ getconfexit:
 	case PCIOCREAD:
 	case PCIOCWRITE:
 		io = (struct pci_io *)data;
+		if (cmd == PCIOCREAD && user_file->policy_bound &&
+		    !pci_user_same_sel(&user_file->bound_sel, &io->pi_sel)) {
+			error = EPERM;
+			break;
+		}
 		switch(io->pi_width) {
 		case 4:
 		case 2:
