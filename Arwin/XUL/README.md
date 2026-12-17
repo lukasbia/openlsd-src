@@ -22,7 +22,7 @@ validation before they can be treated as a supported OpenLSD system.
 | --- | --- |
 | `bin/`, `sbin/`, `usr.bin/`, `usr.sbin/` | Base commands and system administration utilities |
 | `include/` | System headers |
-| `lib/` | Base libraries |
+| `lib/` | Base libraries, including the microx user-space IPC runtime library |
 | `libexec/` | Helper programs and service executables |
 | `stand/` | Boot and standalone environment sources |
 | `sys/` | Kernel, architecture, and device-driver source |

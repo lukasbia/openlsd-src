@@ -73,6 +73,7 @@ SUBDIR=	${SUBDIR_BOOTSTRAP} \
 	liblua \
 	liblzma \
 	libmemstat \
+	libmicrox_service \
 	libmd \
 	libmt \
 	lib80211 \
