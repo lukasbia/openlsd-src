@@ -65,6 +65,11 @@ through the following OpenLSD ioctls:
   and MSI-X is disabled and function-masked. Raw PCI configuration writes
   require `PRIV_DRIVER`, so an unprivileged driver cannot re-enable DMA or
   interrupts through configuration space.
+- User-space DMA allocation/mapping and MSI/MSI-X interrupt delivery are
+  not implemented yet. The delegated function remains unable to initiate DMA;
+  current services can perform only bounded BAR register I/O. The kernel's
+  IOMMU/busdma infrastructure is present, but it is not yet exposed through
+  the user-space PCI lease ABI.
 - A policy-bound descriptor may enumerate, read PCI configuration space, and
   acquire BAR leases only for its assigned BDF and allowed BAR mask. The launcher also restricts the descriptor's ioctl allowlist,
   excluding `PCIOCWRITE`, `PCIOCBARMMAP`, and unleased `PCIOCBARIO`.
