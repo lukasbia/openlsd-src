@@ -1,39 +1,59 @@
-# I/O Bus Drivers
+# I/O Bus Wi-Fi Drivers
 
-This directory contains XUL-native driver code.
+This directory contains the XUL I/O Bus Wi-Fi core, bus frontends, and
+chipset-specific backends.
 
-## Wi-Fi driver core
+## Driver architecture
 
-- `IOWifi7090Driver.h` defines the bus-neutral device descriptor, chipset
-  backend contract, registration API, and lifecycle/packet operations.
-- `IOWifi7090Driver.c` implements vendor-family recognition, a synchronized
-  backend registry, reference-safe unregister, and common attach/start/stop/
-  transmit/channel/detach dispatch.
+- `IOWifi7090Driver.c` and `.h` provide vendor-family recognition, the
+  synchronized backend registry, device descriptors, and common lifecycle
+  dispatch.
+- `IOWifi7090PCIDriver.c` and `IOWifi7090USBDriver.c` enumerate supported
+  devices and delegate exact chipset matching and hardware operations.
+- Chipset backends adapt existing device engines to the I/O Bus lifecycle.
 
-Recognized vendor families include Intel, Realtek, Qualcomm/Atheros,
-Broadcom, MediaTek, Ralink, Marvell, and Cypress/Infineon. The common matcher
-recognizes PCIe, USB, and SDIO identity namespaces where defined.
+## Implemented chipset backends
 
-**Vendor recognition is not chipset support.** A vendor backend must whitelist
-exact device IDs, subsystem IDs, and revisions in its `probe` callback, then
-implement firmware loading, register access, DMA, interrupts, power
-management, transmit/receive queues, and 802.11 integration. No Intel or
-Realtek hardware backend is registered yet, so the core correctly returns
-`ENXIO` rather than claiming that an unimplemented device is operational.
+| Vendor / family | Transport | Backend |
+| --- | --- | --- |
+| Intel IWM | PCI | `IOWifi7090IntelPCIDriver.c` |
+| Realtek RTWN | PCI | `IOWifi7090RealtekPCIDriver.c` |
+| Realtek RTWN | USB | `IOWifi7090RealtekUSBDriver.c` |
+| Qualcomm Atheros (legacy ath/ath_hal) | PCI | `IOWifi7090AtherosPCIDriver.c` |
 
-Do not add wildcard device attachment. Unknown chipsets must remain unbound.
-The bus frontend owns enumeration and resource mapping; chipset backends own
-hardware protocols. Keep those responsibilities separate.
+Support is limited to the exact device IDs accepted by the imported chipset
+probe tables. Vendor-family recognition alone does not mean a chipset is
+supported. Broadcom, MediaTek, Ralink, Marvell, and Cypress are recognized
+namespaces only; they do not have registered hardware backends here. There is
+no SDIO Wi-Fi backend yet.
 
-## Current transport coverage
+## Firmware
 
-The shared API accepts PCIe, USB, and SDIO device descriptors. This is an
-extension point for corresponding bus frontends, not proof that all three
-frontends or any radio chipset are currently operational.
+Firmware is required by chipsets that execute device-side firmware. The
+firmware images remain in the imported BSD firmware source locations and are
+registered through the kernel firmware framework.
 
-## Validation
+- **Intel IWM:** binary firmware images are in
+  `sys/contrib/dev/iwm/`. The `device iwmfw` kernel option includes the
+  supported IWM firmware set. The `sys/conf/files` rules create firmware
+  stubs for IWM 3160, 3168, 7260, 7265, 7265D, 8000C, 8265, 9000, and 9260.
+- **Realtek RTWN:** uuencoded firmware images are in
+  `sys/contrib/dev/rtwn/`. The `rtwnfw` firmware modules are built from
+  `sys/modules/rtwnfw/`, and `device rtwnfw` enables the firmware set in
+  the kernel configuration.
+- **Legacy Atheros:** the supported `ath/ath_hal` backend uses the legacy
+  HAL implementation and its integrated chipset microcode; it does not use
+  the IWM or RTWN firmware packages.
 
-CI is configured to compile this core for both AMD64 and ARM64 through the
-`OPENLSD` kernel configurations; the first run for this integration is still
-pending. Hardware validation requires real devices and firmware and is
-intentionally separate from source/build validation.
+Firmware files retain their upstream licensing and attribution. Do not replace
+firmware with empty placeholders or rename blobs without updating the matching
+firmware registration and chipset request names.
+
+## Architecture and validation
+
+The AMD64 and ARM64 `OPENLSD` kernel configurations enable the supported
+frontends, chipset engines, and IWM/RTWN firmware. Cross-build CI is configured
+for both architectures. A queued CI run is not a successful build, and source
+integration is not proof of hardware operation. Driver initialization,
+firmware loading, scanning, association, transmit/receive, suspend/resume, and
+detach still require runtime validation on supported devices.
