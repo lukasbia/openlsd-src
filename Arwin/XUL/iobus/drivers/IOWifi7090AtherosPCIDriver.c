@@ -81,7 +81,7 @@ iowifi7090_atheros_pci_resume(struct IOWifi7090Instance *instance,
 
 static const struct IOWifi7090Backend iowifi7090_atheros_pci_backend = {
 	.name = "Qualcomm Atheros PCIe",
-	.vendor = IOWIFI7090_VENDOR_ATHEROS,
+	.vendor = IOWIFI7090_VENDOR_QUALCOMM_ATHEROS,
 	.probe = iowifi7090_atheros_pci_probe,
 	.attach = iowifi7090_atheros_pci_attach,
 	.detach = iowifi7090_atheros_pci_detach,
