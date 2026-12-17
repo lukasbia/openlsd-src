@@ -18,9 +18,14 @@
 #include <dev/usb/usb.h>
 #include <dev/usb/usbdi.h>
 
+#include <dev/rtwn/if_rtwnvar.h>
+#include <dev/rtwn/usb/rtwn_usb_var.h>
+#include <dev/rtwn/usb/rtwn_usb_iowifi.h>
+
 #include "IOWifi7090Driver.h"
 
 struct IOWifi7090USBSoftc {
+	struct rtwn_usb_softc rtwn;	/* Must remain first for RTWN USB transport helpers. */
 	struct IOWifi7090Instance *instance;
 };
 
@@ -101,10 +106,28 @@ iowifi7090_usb_detach(device_t dev)
 	return (0);
 }
 
+static int
+iowifi7090_usb_suspend(device_t dev)
+{
+	struct IOWifi7090USBSoftc *sc = device_get_softc(dev);
+
+	return (IOWifi7090Suspend(sc->instance));
+}
+
+static int
+iowifi7090_usb_resume(device_t dev)
+{
+	struct IOWifi7090USBSoftc *sc = device_get_softc(dev);
+
+	return (IOWifi7090Resume(sc->instance));
+}
+
 static device_method_t iowifi7090_usb_methods[] = {
 	DEVMETHOD(device_probe, iowifi7090_usb_probe),
 	DEVMETHOD(device_attach, iowifi7090_usb_attach),
 	DEVMETHOD(device_detach, iowifi7090_usb_detach),
+	DEVMETHOD(device_suspend, iowifi7090_usb_suspend),
+	DEVMETHOD(device_resume, iowifi7090_usb_resume),
 	DEVMETHOD_END
 };
 
