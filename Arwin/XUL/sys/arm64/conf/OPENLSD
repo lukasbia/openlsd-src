@@ -27,6 +27,9 @@ nodevice mtk_msdc, aw_mmc
 
 # Ethernet, Wi-Fi, and network interface hardware
 nodevice iflib, em, ix, mdio, mii, miibus, netmap
+# Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
+nodevice ath, ath_hal, ath_rate_sample, ipw, iwi, iwn, iwm, malo, mwl, ral, wpi
+nodevice rtwn, rtwn_pci, rtwn_usb, rsu, rum, run, uath, upgt, ural, urtw, zyd
 nodevice al_eth, awg, dwc, dwc_rk, dwc_socfpga, axa, msk, bge
 nodevice genet, muge, smsc, vchiq, vnic, neta, etherswitch, miiproxy
 nodevice qcom_mdio, cgem, eqos, re, ure, enetc, dpaa2, sff, ffec
