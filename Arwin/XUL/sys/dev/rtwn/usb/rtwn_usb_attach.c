@@ -391,6 +391,7 @@ rtwn_usb_attach(device_t self)
 	struct ieee80211com *ic = &sc->sc_ic;
 	int error;
 
+	bzero(uc, sizeof(*uc));
 	device_set_usb_desc(self);
 	uc->uc_udev = uaa->device;
 	sc->sc_dev = self;
@@ -400,9 +401,11 @@ rtwn_usb_attach(device_t self)
 	rtwn_sysctlattach(sc);
 	rtwn_usb_sysctlattach(sc);
 	mtx_init(&sc->sc_mtx, ic->ic_name, MTX_NETWORK_LOCK, MTX_DEF);
+	uc->uc_mtx_initialized = true;
 
 	rtwn_usb_attach_methods(sc);
 	rtwn_usb_attach_private(uc, RTWN_USB_DEVINFO_GET_CHIP(uaa));
+	uc->uc_private_initialized = true;
 
 	error = rtwn_usb_setup_endpoints(uc, RTWN_USB_DEVINFO_GET_IFACE(uaa));
 	if (error != 0)
@@ -418,6 +421,7 @@ rtwn_usb_attach(device_t self)
 		goto detach;
 
 	/* Generic attach. */
+	uc->uc_rtwn_attach_started = true;
 	error = rtwn_attach(sc);
 	if (error != 0)
 		goto detach;
@@ -435,8 +439,10 @@ rtwn_usb_detach(device_t self)
 	struct rtwn_usb_softc *uc = device_get_softc(self);
 	struct rtwn_softc *sc = &uc->uc_sc;
 
-	/* Generic detach. */
-	rtwn_detach(sc);
+	if (uc->uc_rtwn_attach_started) {
+		rtwn_detach(sc);
+		uc->uc_rtwn_attach_started = false;
+	}
 
 	/* Free Tx/Rx buffers. */
 	rtwn_usb_free_tx_list(sc);
@@ -445,8 +451,14 @@ rtwn_usb_detach(device_t self)
 	/* Detach all USB transfers. */
 	usbd_transfer_unsetup(uc->uc_xfer, RTWN_BULK_EP_COUNT);
 
-	rtwn_detach_private(sc);
-	mtx_destroy(&sc->sc_mtx);
+	if (uc->uc_private_initialized) {
+		rtwn_detach_private(sc);
+		uc->uc_private_initialized = false;
+	}
+	if (uc->uc_mtx_initialized) {
+		mtx_destroy(&sc->sc_mtx);
+		uc->uc_mtx_initialized = false;
+	}
 
 	return (0);
 }
@@ -471,26 +483,38 @@ rtwn_usb_resume(device_t self)
 	return (0);
 }
 
-static device_method_t rtwn_usb_methods[] = {
-	/* Device interface */
-	DEVMETHOD(device_probe,		rtwn_usb_match),
-	DEVMETHOD(device_attach,	rtwn_usb_attach),
-	DEVMETHOD(device_detach,	rtwn_usb_detach),
-	DEVMETHOD(device_suspend,	rtwn_usb_suspend),
-	DEVMETHOD(device_resume,	rtwn_usb_resume),
+int
+rtwn_usb_iowifi_probe(device_t dev)
+{
+	return (rtwn_usb_match(dev));
+}
 
-	DEVMETHOD_END
-};
+int
+rtwn_usb_iowifi_attach(device_t dev)
+{
+	return (rtwn_usb_attach(dev));
+}
 
-static driver_t rtwn_usb_driver = {
-	"rtwn",
-	rtwn_usb_methods,
-	sizeof(struct rtwn_usb_softc)
-};
+int
+rtwn_usb_iowifi_detach(device_t dev)
+{
+	return (rtwn_usb_detach(dev));
+}
 
-DRIVER_MODULE(rtwn_usb, uhub, rtwn_usb_driver, NULL, NULL);
-MODULE_VERSION(rtwn_usb, 1);
-MODULE_DEPEND(rtwn_usb, usb, 1, 1, 1);
-MODULE_DEPEND(rtwn_usb, wlan, 1, 1, 1);
-MODULE_DEPEND(rtwn_usb, rtwn, 2, 2, 2);
-USB_PNP_HOST_INFO(rtwn_devs);
+int
+rtwn_usb_iowifi_suspend(device_t dev)
+{
+	struct rtwn_usb_softc *uc = device_get_softc(dev);
+
+	rtwn_suspend(&uc->uc_sc);
+	return (0);
+}
+
+int
+rtwn_usb_iowifi_resume(device_t dev)
+{
+	struct rtwn_usb_softc *uc = device_get_softc(dev);
+
+	rtwn_resume(&uc->uc_sc);
+	return (0);
+}
