@@ -50,7 +50,9 @@ through the following OpenLSD ioctls:
   file at the same time. Unbound direct leases remain restricted to callers
   with `PRIV_DRIVER`.
 - Only PCIe functions with supported Function Level Reset (FLR) are eligible.
-  The kernel resets the function before granting and releasing the BAR.
+  The kernel resets the function before the first BAR lease is granted and
+  again when its final BAR lease is released; intermediate BAR leases do not
+  reset a function that is still owned by the same service.
 - A NewBus busy reference pins the device and prevents probe, attach, detach,
   and deletion while the lease is held.
 - `PCIOCUSERBARIO` performs aligned, bounds-checked 1-, 2-, 4-, and 8-byte
