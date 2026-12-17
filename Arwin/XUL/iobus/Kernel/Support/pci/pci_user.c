@@ -43,6 +43,7 @@
 #include <sys/queue.h>
 #include <sys/rwlock.h>
 #include <sys/sglist.h>
+#include <sys/sysctl.h>
 
 #include <vm/vm.h>
 #include <vm/pmap.h>
@@ -157,6 +158,33 @@ TAILQ_HEAD(pci_user_bar_lease_head, pci_user_bar_lease);
  */
 static struct pci_user_bar_lease_head pci_user_quarantine =
     TAILQ_HEAD_INITIALIZER(pci_user_quarantine);
+
+/*
+ * Report retained leases after a failed reset or resource rollback.  The
+ * topology lock protects the quarantine list against lease setup and file
+ * descriptor destruction.
+ */
+static int
+sysctl_pci_user_quarantine_count(SYSCTL_HANDLER_ARGS)
+{
+	struct pci_user_bar_lease *lease;
+	u_int count;
+	int error;
+
+	count = 0;
+	bus_topo_lock();
+	TAILQ_FOREACH(lease, &pci_user_quarantine, link)
+		count++;
+	bus_topo_unlock();
+
+	error = SYSCTL_OUT(req, &count, sizeof(count));
+	return (error);
+}
+
+SYSCTL_PROC(_hw_pci, OID_AUTO, user_lease_quarantine_count,
+    CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, 0,
+    sysctl_pci_user_quarantine_count, "IU",
+    "Number of PCI BAR leases retained after failed reset or rollback");
 
 struct pci_user_file {
 	struct pci_user_bar_lease_head leases;
