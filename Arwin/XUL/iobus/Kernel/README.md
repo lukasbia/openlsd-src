@@ -79,17 +79,20 @@ OpenLSD per-open BAR lease interface in `sys/pciio.h` and
   `ENOTSUP`. Raw PCI configuration writes require `PRIV_DRIVER`.
 
 Leases are disabled by default. An administrator must explicitly set
-`hw.pci.user_lease_enable=1` after configuring the device and devfs access.
-The user-space wrapper is `IOBusPCIResourceClient.h/.c`; on FreeBSD it is
-built as `libiobus_pci_resource.a` by the MicroX service Makefile. Driver
-services can use it to reserve and access a BAR without receiving a raw
-physical mapping. Give each driver service a distinct UID and grant only that
-identity the required `/dev/pci` read/write permission through devfs rules.
-The descriptor is per process and leases are not shared between opens.
+`hw.pci.user_lease_enable=1`. The user-space wrapper is
+`IOBusPCIResourceClient.h/.c`; on FreeBSD it is built as
+`libiobus_pci_resource.a` by the MicroX service Makefile. Use
+`iobus_pci_driver_exec` to open `/dev/pci` while privileged, pass the
+descriptor to the driver as FD 3, and drop to a dedicated non-root UID/GID
+before exec. Driver services acquire BAR leases through
+`IOBusPCIResourceOpenFD()`; all duplicates share the inherited open-file
+lease set, which the kernel releases when the driver process exits. The
+driver does not need direct `/dev/pci` permissions.
 
 This is a bounded BAR-register access primitive, not yet a complete isolated
-driver environment. It does not provide DMA buffers, IOMMU domain assignment,
-interrupt/MSI/MSI-X delivery, device reset/firmware lifecycle, or safe
-concurrent shared-device arbitration. BAR accesses are synchronous ioctls and
-are not suitable for high-throughput data paths. Do not migrate Wi-Fi drivers
-or other DMA/interrupt-dependent drivers to user space yet.
+driver environment. It does not provide DMA buffers or IOMMU domain
+assignment, user-space interrupt/MSI/MSI-X delivery, firmware lifecycle,
+power management, or high-throughput data paths. FLR is used to reset
+supported devices at lease boundaries, but this is not a general firmware or
+device recovery framework. Do not migrate Wi-Fi drivers or other
+DMA/interrupt-dependent drivers to user space yet.
