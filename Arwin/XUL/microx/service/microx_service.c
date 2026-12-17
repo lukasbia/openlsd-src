@@ -337,11 +337,15 @@ microx_service_serve(const char *path, uint32_t endpoint,
         errno = saved;
         return -1;
     }
-    if (lstat(path, &bound_socket) < 0 ||
-        !S_ISSOCK(bound_socket.st_mode) || bound_socket.st_uid != geteuid()) {
-        saved = errno != 0 ? errno : EACCES;
+    if (lstat(path, &bound_socket) < 0) {
+        saved = errno;
         close(listener);
         errno = saved;
+        return -1;
+    }
+    if (!S_ISSOCK(bound_socket.st_mode) || bound_socket.st_uid != geteuid()) {
+        close(listener);
+        errno = EACCES;
         return -1;
     }
     if (chmod(path, MICROX_IPC_DEFAULT_MODE) < 0 ||
