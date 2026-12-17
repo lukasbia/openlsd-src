@@ -58,11 +58,20 @@ OpenLSD per-open BAR lease interface in `sys/pciio.h` and
 
 - `PCIOCUSERLEASE` reserves one BAR resource for the lifetime of the
   opening `/dev/pci` descriptor.
+- Only PCIe functions with supported Function Level Reset (FLR) are eligible.
+  The kernel resets the function before granting the BAR and again before
+  returning it to NewBus. If the final reset fails, the kernel deliberately
+  leaves the device/resource pinned instead of allowing a driver to inherit
+  potentially stale device state.
 - The lease records the owning NewBus device and resource. A NewBus busy
-  reference pins the device against detach/removal while the lease is held.
+  reference pins the device against detach/removal, and NewBus probe/attach
+  is deferred while the lease is held.
 - `PCIOCUSERBARIO` permits aligned, bounds-checked 1-, 2-, 4-, and 8-byte
   reads; writes require an explicit write lease. Eight-byte I/O-port accesses
   are rejected.
+- While leased, PCI bus mastering is disabled, INTx is masked, MSI is disabled,
+  and MSI-X is disabled and function-masked. Raw PCI configuration writes
+  require `PRIV_DRIVER`, so the service cannot re-enable DMA or MSI directly.
 - `PCIOCUSERUNLEASE` releases an individual lease. Closing the descriptor
   releases all remaining leases.
 - A file is limited to 32 active leases.
