@@ -134,6 +134,7 @@ struct cdevsw pcicdev = {
 extern int pci_user_lease_enable;
 
 static void pci_user_quiesce_device(device_t dev);
+static int pci_user_reset_device(device_t dev);
 
 struct pci_user_bar_lease {
 	TAILQ_ENTRY(pci_user_bar_lease) link;
@@ -165,9 +166,9 @@ pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 	 * FLR cannot complete, retain the resource and busy reference so no
 	 * kernel driver can inherit potentially stale DMA descriptors.
 	 */
-	if (!pcie_flr(lease->dev, 1000, false))
-		return (EBUSY);
-	pci_user_quiesce_device(lease->dev);
+	error = pci_user_reset_device(lease->dev);
+	if (error != 0)
+		return (error);
 	error = bus_release_resource(lease->dev, lease->type, lease->rid,
 	    lease->resource);
 	if (error != 0)
@@ -247,6 +248,32 @@ pci_user_quiesce_device(device_t dev)
 }
 
 static int
+pci_user_reset_device(device_t dev)
+{
+	struct pci_devinfo *dinfo;
+	uint16_t status;
+
+	/*
+	 * First wait for normal transaction drain. If that times out, force
+	 * FLR only after disabling bus mastering and interrupt generation.
+	 */
+	if (!pcie_flr(dev, 1000, false)) {
+		pci_user_quiesce_device(dev);
+		if (!pcie_flr(dev, 1000, true))
+			return (EBUSY);
+	}
+	dinfo = device_get_ivars(dev);
+	status = pci_read_config(dev,
+	    dinfo->cfg.pcie.pcie_location + PCIER_DEVICE_STA, 2);
+	if ((status & PCIEM_STA_TRANSACTION_PND) != 0) {
+		pci_user_quiesce_device(dev);
+		return (EBUSY);
+	}
+	pci_user_quiesce_device(dev);
+	return (0);
+}
+
+static int
 pci_user_create_bar_lease(struct pci_user_file *file,
     struct pci_user_lease *request)
 {
@@ -284,11 +311,13 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 
 	/* Hold the NewBus device alive until this file releases the lease. */
 	device_busy(pcidev);
-	if (!pcie_flr(pcidev, 1000, false)) {
-		device_unbusy(pcidev);
-		return (EBUSY);
+	error = pci_user_reset_device(pcidev);
+	if (error != 0) {
+		device_printf(pcidev,
+		    "unable to reset device for user BAR lease; device pinned\\n");
+		/* Keep the busy reference: unsafe hardware must not be rebound. */
+		return (error);
 	}
-	pci_user_quiesce_device(pcidev);
 	if (!pci_bar_enabled(pcidev, pm)) {
 		device_unbusy(pcidev);
 		return (ENXIO);
