@@ -43,6 +43,8 @@ iowifi7090_usb_get_device(device_t dev, struct usb_attach_arg *uaa,
 	device->revision = uaa->info.bcdDevice;
 	device->class_code = uaa->info.bInterfaceClass;
 	device->subclass = uaa->info.bInterfaceSubClass;
+	device->interface_index = uaa->info.bIfaceIndex;
+	device->configuration_index = uaa->info.bConfigIndex;
 	device->bus_device = dev;
 }
 
@@ -53,8 +55,7 @@ iowifi7090_usb_probe(device_t dev)
 	struct IOWifi7090Device device;
 
 	uaa = device_get_ivars(dev);
-	if (uaa == NULL || uaa->usb_mode != USB_MODE_HOST ||
-	    uaa->info.bIfaceIndex != 0 || uaa->info.bConfigIndex != 0)
+	if (uaa == NULL || uaa->usb_mode != USB_MODE_HOST)
 		return (ENXIO);
 
 	iowifi7090_usb_get_device(dev, uaa, &device);
