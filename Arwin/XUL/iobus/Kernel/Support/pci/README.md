@@ -17,7 +17,9 @@ the imported `/dev/pci` ioctl interface and MicroX's AF_UNIX RPC transport.
 
 The broker opens `/dev/pci` while privileged, verifies it is a character
 device, then resets supplementary groups and drops to the configured
-non-root UID/GID before accepting IPC. The open descriptor remains private to
+non-root UID/GID before accepting IPC. FreeBSD's PCI character-device open
+path may reject writable opens at elevated securelevel; start this broker
+before raising securelevel or use a future kernel-native broker interface. The open descriptor remains private to
 the broker. Its only RPC handlers are enumeration and bounded configuration
 reads. The socket directory must be owned by the service UID/GID, owner
 writable, and not group/world writable. MicroX also enforces same-effective-UID
@@ -35,7 +37,9 @@ On FreeBSD, `make iobus_pci_broker` builds the privileged broker and
 directory such as `/var/run/iobus`, owned by the configured service UID/GID
 and mode 0750. The supervisor must start the broker as root so it can open
 `/dev/pci`; pass the non-root identity as the broker's final two arguments.
-The service itself drops privileges before binding its socket. If the broker\ncrashes, its next supervised start probes the old socket, confirms that it is\nnot accepting connections, and removes only the same owned socket inode.
+The service itself drops privileges before binding its socket. If the broker
+crashes, its next supervised start probes the old socket, confirms that it is
+not accepting connections, and removes only the same owned socket inode.
 
 Example supervisor record (replace IDs and paths for the target system):
 

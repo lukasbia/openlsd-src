@@ -12,7 +12,9 @@ On a FreeBSD XUL build, `libexec/microx` builds and installs
 building the library, runner, echo example, and tests:
 
 - `make` builds `libmicrox_service.a` and `microx_supervisord`.
-- `make example_echo_service` builds the sample service.\n- `make iobus_pci_client` builds the portable PCI broker client.\n- On FreeBSD, `make iobus_pci_broker` builds the privileged PCI configuration service.
+- `make example_echo_service` builds the sample service.
+- `make iobus_pci_client` builds the portable PCI broker client.
+- On FreeBSD, `make iobus_pci_broker` builds the privileged PCI configuration service.
 - `make test` builds and runs transport, restart-limit, configuration, and
 fault-injection and IOBus PCI protocol tests. The fault-injection test kills one service process and
 checks that its peer and supervisor remain responsive while the failed service
