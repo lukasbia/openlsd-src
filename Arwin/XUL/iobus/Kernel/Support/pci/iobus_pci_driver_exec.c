@@ -75,6 +75,12 @@ main(int argc, char **argv)
     target_uid = (uid_t)uid_value;
     target_gid = (gid_t)gid_value;
 
+    /* Do not pass privileged launcher environment into the driver service. */
+    if (clearenv() < 0) {
+        perror("clear launcher environment");
+        return 1;
+    }
+
     pci_fd = open("/dev/pci", O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (pci_fd < 0) {
         perror("open /dev/pci");
