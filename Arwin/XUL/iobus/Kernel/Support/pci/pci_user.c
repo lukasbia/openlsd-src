@@ -1673,6 +1673,10 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 			return (error);
 	}
 
+	if (user_file != NULL && user_file->policy_bound &&
+	    td->td_ucred->cr_uid != user_file->bound_uid)
+		return (EPERM);
+
 	bus_topo_lock();
 
 	switch (cmd) {
