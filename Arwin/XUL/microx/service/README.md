@@ -17,12 +17,13 @@ Linux.
 
 ## Run a supervised service
 
-Build the runner and sample service, then run:
+Build the runner and sample service, then run as root when using UID/GID isolation:
 
 ```sh
-./microx_supervisord echo 1 /tmp/microx-echo.sock ./example_echo_service
+./microx_supervisord echo 1 /var/run/microx/echo.sock --uid 1001 --gid 1001 ./example_echo_service
 ```
 
+Create a private, service-owned runtime directory before starting the runner.
 The runner supervises one configured process. The library API
 `microx_supervisor_run()` accepts up to 64 service specifications for an
 embedding supervisor. Send SIGINT or SIGTERM to stop the runner. Service
@@ -44,6 +45,7 @@ connection; the service handles requests serially.
 The supervisor uses fork/exec and waitpid, removes stale socket paths after
 service exit, and restarts a process after a configurable delay. A nonzero
 restart limit bounds the number of restarts; zero means unlimited restarts.
+The command-line runner defaults to ten restarts.
 SIGINT/SIGTERM causes the supervisor to terminate its children.
 
 The socket is created with mode 0600. Run services under distinct OS accounts

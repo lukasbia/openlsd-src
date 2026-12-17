@@ -56,6 +56,9 @@ struct microx_service_spec {
     uint32_t endpoint;
     unsigned restart_delay_ms;
     unsigned max_restarts;
+    uid_t run_uid;
+    gid_t run_gid;
+    int drop_privileges;
 };
 int microx_supervisor_run(const struct microx_service_spec *services,
     size_t service_count);

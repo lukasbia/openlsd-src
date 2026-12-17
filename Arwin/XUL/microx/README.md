@@ -30,10 +30,11 @@ services with a configurable delay and restart limit.
 
 This is not a completed microkernel conversion. The runtime is not connected
 to the system boot sequence, and no existing BSD kernel subsystem has been
-migrated out of the kernel. The endpoint number is a routing ID rather than a
-cryptographic capability. The current runtime does not provide privilege
-dropping, per-client credential ACLs, health-check RPCs, or durable service
-state recovery.
+migrated out of the kernel. The endpoint number is a routing ID rather than a cryptographic capability.
+The service transport checks local peer credentials and permits clients with
+the same effective UID as the service. The supervisor supports dropping a
+service into a dedicated UID/GID, including resetting supplementary groups.
+Health-check RPCs and durable service-state recovery are not provided.
 
 Kernel-critical mechanisms such as scheduling, interrupt handling, core VM,
 and kernel IPC remain trusted kernel components. A failure in those components
