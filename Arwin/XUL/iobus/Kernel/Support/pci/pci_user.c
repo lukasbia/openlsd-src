@@ -409,8 +409,6 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 	    request->pub_sel.pc_func);
 	if (pcidev == NULL)
 		return (ENODEV);
-	if (file->policy_bound && pcidev != file->bound_dev)
-		return (ENODEV);
 	if (device_is_attached(pcidev) ||
 	    pci_user_device_quarantined(pcidev) ||
 	    pci_user_device_has_active_lease(pcidev))
