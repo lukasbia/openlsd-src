@@ -136,6 +136,7 @@ rtwn_pci_alloc_rx_list(struct rtwn_softc *sc)
 		device_printf(sc->sc_dev, "could not load rx desc DMA map\n");
 		goto fail;
 	}
+	rx_ring->desc_loaded = true;
 	bus_dmamap_sync(rx_ring->desc_dmat, rx_ring->desc_map,
 	    BUS_DMASYNC_PREWRITE);
 
@@ -176,7 +177,8 @@ rtwn_pci_alloc_rx_list(struct rtwn_softc *sc)
 			goto fail;
 		}
 
-		rtwn_pci_setup_rx_desc(pc, &rx_ring->desc[i], rx_data->paddr,
+		rx_data->loaded = true;
+		rtwn_pci_setup_rx_desc(pc, &rx_ring->desc[i],
 		    MJUMPAGESIZE, i);
 	}
 	rx_ring->cur = 0;
@@ -214,31 +216,40 @@ rtwn_pci_free_rx_list(struct rtwn_softc *sc)
 
 	if (rx_ring->desc_dmat != NULL) {
 		if (rx_ring->desc != NULL) {
-			bus_dmamap_sync(rx_ring->desc_dmat,
-			    rx_ring->desc_map,
-			    BUS_DMASYNC_POSTREAD | BUS_DMASYNC_POSTWRITE);
-			bus_dmamap_unload(rx_ring->desc_dmat,
-			    rx_ring->desc_map);
+			if (rx_ring->desc_loaded) {
+				bus_dmamap_sync(rx_ring->desc_dmat,
+				    rx_ring->desc_map,
+				    BUS_DMASYNC_POSTREAD | BUS_DMASYNC_POSTWRITE);
+				bus_dmamap_unload(rx_ring->desc_dmat,
+				    rx_ring->desc_map);
+				rx_ring->desc_loaded = false;
+			}
 			bus_dmamem_free(rx_ring->desc_dmat, rx_ring->desc,
 			    rx_ring->desc_map);
 			rx_ring->desc = NULL;
 		}
 		bus_dma_tag_destroy(rx_ring->desc_dmat);
 		rx_ring->desc_dmat = NULL;
+		rx_ring->desc_map = NULL;
 	}
 
 	for (i = 0; i < RTWN_PCI_RX_LIST_COUNT; i++) {
 		rx_data = &rx_ring->rx_data[i];
 
+		if (rx_data->map != NULL) {
+			if (rx_data->loaded) {
+				bus_dmamap_sync(rx_ring->data_dmat,
+				    rx_data->map, BUS_DMASYNC_POSTREAD);
+				bus_dmamap_unload(rx_ring->data_dmat, rx_data->map);
+				rx_data->loaded = false;
+			}
+			bus_dmamap_destroy(rx_ring->data_dmat, rx_data->map);
+			rx_data->map = NULL;
+		}
 		if (rx_data->m != NULL) {
-			bus_dmamap_sync(rx_ring->data_dmat,
-			    rx_data->map, BUS_DMASYNC_POSTREAD);
-			bus_dmamap_unload(rx_ring->data_dmat, rx_data->map);
 			m_freem(rx_data->m);
 			rx_data->m = NULL;
 		}
-		bus_dmamap_destroy(rx_ring->data_dmat, rx_data->map);
-		rx_data->map = NULL;
 	}
 	if (rx_ring->data_dmat != NULL) {
 		bus_dma_tag_destroy(rx_ring->data_dmat);
@@ -276,6 +287,7 @@ rtwn_pci_alloc_tx_list(struct rtwn_softc *sc, int qid)
 		device_printf(sc->sc_dev, "could not load desc DMA map\n");
 		goto fail;
 	}
+	tx_ring->desc_loaded = true;
 	bus_dmamap_sync(tx_ring->desc_dmat, tx_ring->desc_map,
 	    BUS_DMASYNC_PREWRITE);
 
@@ -427,14 +439,20 @@ rtwn_pci_free_tx_list(struct rtwn_softc *sc, int qid)
 
 	if (tx_ring->desc_dmat != NULL) {
 		if (tx_ring->desc != NULL) {
-			bus_dmamap_sync(tx_ring->desc_dmat,
-			    tx_ring->desc_map, BUS_DMASYNC_POSTWRITE);
-			bus_dmamap_unload(tx_ring->desc_dmat,
-			    tx_ring->desc_map);
+			if (tx_ring->desc_loaded) {
+				bus_dmamap_sync(tx_ring->desc_dmat,
+				    tx_ring->desc_map, BUS_DMASYNC_POSTWRITE);
+				bus_dmamap_unload(tx_ring->desc_dmat,
+				    tx_ring->desc_map);
+				tx_ring->desc_loaded = false;
+			}
 			bus_dmamem_free(tx_ring->desc_dmat, tx_ring->desc,
 			    tx_ring->desc_map);
+			tx_ring->desc = NULL;
 		}
 		bus_dma_tag_destroy(tx_ring->desc_dmat);
+		tx_ring->desc_dmat = NULL;
+		tx_ring->desc_map = NULL;
 	}
 
 	for (i = 0; i < RTWN_PCI_TX_LIST_COUNT; i++) {
@@ -446,6 +464,10 @@ rtwn_pci_free_tx_list(struct rtwn_softc *sc, int qid)
 			bus_dmamap_unload(tx_ring->data_dmat, tx_data->map);
 			m_freem(tx_data->m);
 			tx_data->m = NULL;
+		}
+		if (tx_data->map != NULL) {
+			bus_dmamap_destroy(tx_ring->data_dmat, tx_data->map);
+			tx_data->map = NULL;
 		}
 	}
 	if (tx_ring->data_dmat != NULL) {
