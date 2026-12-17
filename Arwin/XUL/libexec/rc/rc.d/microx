@@ -17,6 +17,7 @@ load_rc_config "$name"
 : ${microx_supervisord:="/usr/sbin/microx_supervisord"}
 
 command="/usr/sbin/daemon"
+procname="${microx_supervisord}"
 pidfile="/var/run/microx-supervisord.pid"
 required_files="${microx_config} ${microx_supervisord}"
 command_args="-p ${pidfile} ${microx_supervisord} -c ${microx_config}"

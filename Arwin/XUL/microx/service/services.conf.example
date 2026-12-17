@@ -1,0 +1,6 @@
+# microx service table. Copy this file to /etc/microx/services.conf,
+# replace the example executable and UID/GID with installed service values,
+# and keep the active file owned by root with mode 0600.
+#
+# name endpoint socket-path uid gid program [arg ...]
+# echo 1 /var/run/microx/echo/endpoint.sock 1001 1001 /usr/local/libexec/microx/echo /var/run/microx/echo/endpoint.sock 1

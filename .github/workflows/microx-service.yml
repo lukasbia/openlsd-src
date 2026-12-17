@@ -19,5 +19,7 @@ jobs:
         run: make -C Arwin/XUL/microx/service all
       - name: Build example service
         run: make -C Arwin/XUL/microx/service example_echo_service
+      - name: Check rc script syntax
+        run: sh -n Arwin/XUL/libexec/rc/rc.d/microx
       - name: Run IPC and supervisor tests
         run: make -C Arwin/XUL/microx/service test

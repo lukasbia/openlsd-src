@@ -27,10 +27,11 @@ test: test_microx_service microx_supervisord example_echo_service
 	sh tests/test_supervisord_config.sh
 
 install: all
-	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(PREFIX)/sbin
+	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(PREFIX)/sbin $(DESTDIR)/etc/microx
 	install -m 0644 libmicrox_service.a $(DESTDIR)$(LIBDIR)/
 	install -m 0644 microx_service.h $(DESTDIR)$(INCLUDEDIR)/
 	install -m 0755 microx_supervisord $(DESTDIR)$(PREFIX)/sbin/
+	install -m 0644 services.conf.example $(DESTDIR)/etc/microx/
 
 clean:
 	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service example_echo_service
