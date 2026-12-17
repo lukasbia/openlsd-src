@@ -52,10 +52,14 @@ struct IOWifi7090Device {
 /*
  * A chipset backend must perform exact device/revision matching in probe().
  * Vendor-family recognition alone never authorizes hardware attachment.
+ * probe() must be side-effect-free and must not claim unsupported revisions.
  *
  * Callbacks execute in the kernel. Backends must obey the bus frontend's
  * context rules and must not sleep from interrupt context. The frontend must
- * serialize lifecycle calls for a given instance.
+ * serialize lifecycle calls for a given instance. attach() must release every
+ * partial allocation itself when it returns an error. transmit() borrows the
+ * frame buffer only for the duration of the callback; it must copy data before
+ * queuing asynchronous DMA.
  */
 struct IOWifi7090Backend {
 	const char *name;
