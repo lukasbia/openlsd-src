@@ -196,9 +196,6 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	if (request->pul_bar >= 6 ||
 	    (request->pul_flags & ~PCI_USER_LEASE_WRITE) != 0)
 		return (EINVAL);
-	if ((request->pul_flags & PCI_USER_LEASE_WRITE) != 0 &&
-	    request->pul_id != 0)
-		return (EINVAL);
 
 	pcidev = pci_find_dbsf(request->pul_sel.pc_domain,
 	    request->pul_sel.pc_bus, request->pul_sel.pc_dev,
@@ -1307,12 +1304,10 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	struct pci_conf_io *cio = NULL;
 	struct pci_devinfo *dinfo;
 	struct pci_io *io;
-	struct pci_bar_ioreq *pbi;
 	struct pci_bar_io *bio;
 	struct pci_list_vpd_io *lvio;
 	struct pci_match_conf *pattern_buf;
 	struct pci_map *pm;
-	struct pci_bar_mmap *pbm;
 	struct pci_user_file *user_file;
 	struct pci_user_lease *user_lease;
 	struct pci_user_unlease *user_unlease;
