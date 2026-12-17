@@ -1,5 +1,3 @@
-#include <sys/bus.h>
-
 /*-
  * Copyright (c) 2016 Andriy Voskoboinyk <avos@FreeBSD.org>
  *
@@ -16,6 +14,8 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  * 
  */
+
+#include <sys/bus.h>
 
 void	r92ce_attach(struct rtwn_pci_softc *);
 void	r88ee_attach(struct rtwn_pci_softc *);
