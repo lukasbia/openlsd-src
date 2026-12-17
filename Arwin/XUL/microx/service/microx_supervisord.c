@@ -110,12 +110,24 @@ load_config(const char *path, struct loaded_config *config)
             errno = E2BIG;
             goto out_file;
         }
+        /*
+         * Keep an owned copy because getline() reuses its buffer and the
+         * supervisor retains argv pointers until every child has stopped.
+         */
+        i = config->count;
+        config->lines[i] = strdup(line);
+        if (config->lines[i] == NULL)
+            goto out_file;
         token = strtok_r(line, " \t\r\n", &saveptr);
-        if (token == NULL || token[0] == '#')
+        if (token == NULL || token[0] == '#') {
+            free(config->lines[i]);
+            config->lines[i] = NULL;
             continue;
+        }
         do {
             if (count == MICROX_CONFIG_MAX_ARGS) {
                 errno = E2BIG;
+                config->count++;
                 goto out_file;
             }
             tokens[count++] = token;
@@ -124,10 +136,12 @@ load_config(const char *path, struct loaded_config *config)
 
         if (count < 6 || config->count == MICROX_CONFIG_MAX_SERVICES) {
             errno = EINVAL;
+            config->count++;
             goto out_file;
         }
         if (parse_id(tokens[1], UINT32_MAX, &endpoint) < 0 || endpoint == 0) {
             errno = EINVAL;
+            config->count++;
             goto out_file;
         }
         have_uid = strcmp(tokens[3], "-") != 0;
@@ -137,30 +151,31 @@ load_config(const char *path, struct loaded_config *config)
                 &uid_value) < 0 ||
              parse_id(tokens[4], (unsigned long)(gid_t)-1, &gid_value) < 0))) {
             errno = EINVAL;
+            config->count++;
             goto out_file;
         }
 
-        i = config->count;
-        config->lines[i] = strdup(line);
-        if (config->lines[i] == NULL)
-            goto out_file;
-        /*
-         * Re-tokenize the owned copy so all spec strings and argv entries
-         * remain valid until microx_supervisor_run() has returned.
-         */
         config->argv[i] = calloc(count + 1, sizeof(char *));
-        if (config->argv[i] == NULL)
+        if (config->argv[i] == NULL) {
+            config->count++;
             goto out_file;
+        }
+        /*
+         * Tokenize the owned copy so all spec strings and argv entries remain
+         * valid until microx_supervisor_run() has returned.
+         */
         saveptr = NULL;
         token = strtok_r(config->lines[i], " \t\r\n", &saveptr);
         for (size_t j = 0; j < count; j++) {
             if (token == NULL) {
                 errno = EINVAL;
+                config->count++;
                 goto out_file;
             }
             config->argv[i][j] = token;
             token = strtok_r(NULL, " \t\r\n", &saveptr);
         }
+        config->count++;
 
         config->specs[i].name = config->argv[i][0];
         config->specs[i].endpoint = (uint32_t)endpoint;
