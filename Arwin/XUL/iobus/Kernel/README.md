@@ -1,6 +1,6 @@
-# IDS Kernel I/O Layer
+# I/O Bus Kernel Layer
 
-This directory contains the initial IDS-facing I/O interface declarations and
+This directory contains the initial I/O Bus interface declarations and
 the imported FreeBSD-derived bus/platform support used as a possible
 implementation foundation.
 
@@ -26,11 +26,11 @@ path.
 - `Support/pci/` contains PCI bus/controller support.
 - `Support/usb/` contains USB controller and device support.
 
-Treat these as imported platform components, not as newly authored IDS code.
+Treat these as imported platform components, not as newly authored XUL driver code.
 
 ## Required implementation work
 
-A functional IDS I/O layer still needs concrete implementations for:
+A functional I/O Bus layer still needs concrete implementations for:
 - registry storage, object lifetime, ownership, property representation, and
   thread-safe lookup;
 - device matching and deterministic probe/attach/detach lifecycle;
