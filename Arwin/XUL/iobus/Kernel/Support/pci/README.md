@@ -19,8 +19,8 @@ The broker opens `/dev/pci` while privileged, verifies it is a character
 device, then resets supplementary groups and drops to the configured
 non-root UID/GID before accepting IPC. FreeBSD's PCI character-device open
 path may reject writable opens at elevated securelevel; start this broker
-before raising securelevel or use a future kernel-native broker interface. The open descriptor remains private to
-the broker. Its only RPC handlers are enumeration and bounded configuration
+before raising securelevel or use a future kernel-native broker interface.
+The open descriptor remains private to the broker. Its only RPC handlers are enumeration and bounded configuration
 reads. The socket directory must be owned by the service UID/GID, owner
 writable, and not group/world writable. MicroX also enforces same-effective-UID
 peer authentication.

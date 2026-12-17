@@ -30,8 +30,14 @@ IOBusPCIBrokerEnumerate(const char *socket_path, uint32_t offset,
     if (microx_call(socket_path, IOBUS_PCI_ENDPOINT, request_wire,
         sizeof(request_wire), reply_wire, &reply_size, timeout_ms) < 0)
         return -1;
-    return IOBusPCIDecodeEnumeration(reply_wire, reply_size, devices,
-        capacity, count, next_offset, next_generation, done);
+    if (IOBusPCIDecodeEnumeration(reply_wire, reply_size, devices,
+        capacity, count, next_offset, next_generation, done) < 0)
+        return -1;
+    if (!*done && *next_offset <= offset) {
+        errno = EPROTO;
+        return -1;
+    }
+    return 0;
 }
 
 int

@@ -16,9 +16,10 @@ building the library, runner, echo example, and tests:
 - `make iobus_pci_client` builds the portable PCI broker client.
 - On FreeBSD, `make iobus_pci_broker` builds the privileged PCI configuration service.
 - `make test` builds and runs transport, restart-limit, configuration, and
-fault-injection and IOBus PCI protocol tests. The fault-injection test kills one service process and
-checks that its peer and supervisor remain responsive while the failed service
-is restarted and the surviving worker process is terminated.
+fault-injection and IOBus PCI protocol tests. The fault-injection test kills
+one service process and checks that its peer and supervisor remain responsive
+while the failed service is restarted and the surviving worker process is
+terminated.
 - `make clean` removes generated artifacts.
 
 ## Service configuration
