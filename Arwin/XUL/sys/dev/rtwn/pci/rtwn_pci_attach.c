@@ -61,12 +61,8 @@
 
 #include <dev/rtwn/rtl8192c/pci/r92ce_reg.h>
 
-static device_probe_t	rtwn_pci_probe;
 static device_attach_t	rtwn_pci_attach;
 static device_detach_t	rtwn_pci_detach;
-static device_shutdown_t rtwn_pci_shutdown;
-static device_suspend_t	rtwn_pci_suspend;
-static device_resume_t	rtwn_pci_resume;
 
 static int	rtwn_pci_alloc_rx_list(struct rtwn_softc *);
 static void	rtwn_pci_reset_rx_list(struct rtwn_softc *);
