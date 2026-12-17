@@ -386,6 +386,8 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 	uid_t target_uid;
 	int bar;
 
+	if (!pci_user_lease_enable)
+		return (EPERM);
 	if (file->policy_bound || file->lease_count != 0)
 		return (EBUSY);
 	if (request->pub_sel.pc_dev > 31 || request->pub_sel.pc_func > 7 ||
