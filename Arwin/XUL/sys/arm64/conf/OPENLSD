@@ -8,13 +8,15 @@
 include GENERIC
 ident OPENLSD
 
-# Compile ARM64 SMMU/IOMMU and its busdma integration for isolated device DMA.
+# Compile ARM64 SMMU/IOMMU and kernel busdma integration.
+# This does not expose DMA mappings to user-space driver services.
 options IOMMU
 
 # USB HID mouse; USB HID keyboard is enabled by std.dev.
 device ums
 device iowifi
-# I/O Bus owns Realtek PCIe WLAN through the RTWN chipset engine.
+# Compile imported chipset engines and transport glue as I/O Bus backends.
+# Legacy standalone PCI/USB WLAN driver registration is not enabled here.
 device rtwn
 device rtwn_pci
 device rtwn_usb
@@ -40,7 +42,8 @@ nodevice mtk_msdc, aw_mmc
 
 # Ethernet, Wi-Fi, and network interface hardware
 nodevice iflib, em, ix, mdio, mii, miibus, netmap
-# Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
+# Exclude unrelated legacy WLAN drivers; selected chipset engines above are
+# built only as I/O Bus backends, not as standalone bus drivers.
 nodevice ipw, iwi, iwn, malo, mwl, ral, wpi
 nodevice rsu, rum, run, uath, upgt, ural, urtw, zyd
 nodevice al_eth, awg, dwc, dwc_rk, dwc_socfpga, axa, msk, bge
