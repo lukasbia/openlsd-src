@@ -212,7 +212,7 @@ int main(int argc, char **argv)
 
         if (lstat(path, &socket_st) < 0 || !S_ISSOCK(socket_st.st_mode) ||
             (socket_st.st_mode & 0777) != MICROX_IPC_DEFAULT_MODE) {
-            fprintf(stderr, "service socket has unexpected type or permissions\\n");
+            fprintf(stderr, "service socket has unexpected type or permissions\n");
             kill(child, SIGTERM);
             waitpid(child, NULL, 0);
             return 1;
@@ -237,12 +237,16 @@ int main(int argc, char **argv)
         close(replacement);
     }
     kill(child, SIGTERM);
-    waitpid(child, &status, 0);
+    if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) {
+        fprintf(stderr, "service did not shut down cleanly\\n");
+        return 1;
+    }
     {
         struct stat replacement_st;
         if (lstat(path, &replacement_st) < 0 ||
             !S_ISREG(replacement_st.st_mode)) {
-            fprintf(stderr, "service shutdown removed a replacement path\\n");
+            fprintf(stderr, "service shutdown removed a replacement path\n");
             return 1;
         }
         unlink(path);
