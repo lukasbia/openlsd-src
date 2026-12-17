@@ -33,6 +33,7 @@ frontends or any radio chipset are currently operational.
 
 ## Validation
 
-The kernel build compiles this core for both AMD64 and ARM64 through the
-`OPENLSD` kernel configurations. Hardware validation requires real devices
-and firmware and is intentionally separate from source/build validation.
+CI is configured to compile this core for both AMD64 and ARM64 through the
+`OPENLSD` kernel configurations; the first run for this integration is still
+pending. Hardware validation requires real devices and firmware and is
+intentionally separate from source/build validation.
