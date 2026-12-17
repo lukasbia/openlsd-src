@@ -61,10 +61,11 @@ through the following OpenLSD ioctls:
 - `PCIOCUSERBARIO` performs aligned, bounds-checked 1-, 2-, 4-, and 8-byte
   register accesses. Writes require an explicit write lease; 8-byte I/O-port
   accesses are rejected.
-- During a lease, bus mastering is disabled, INTx is masked, MSI is disabled,
-  and MSI-X is disabled and function-masked. Raw PCI configuration writes
-  require `PRIV_DRIVER`, so an unprivileged driver cannot re-enable DMA or
-  interrupts through configuration space.
+- From descriptor binding through final lease release, bus mastering is
+  disabled, INTx is masked, MSI is disabled, and MSI-X is disabled and
+  function-masked. Raw PCI configuration writes require `PRIV_DRIVER` and
+  are rejected for any function that is bound, leased, or quarantined, so a
+  separate privileged `/dev/pci` descriptor cannot bypass the reservation.
 - User-space DMA allocation/mapping and MSI/MSI-X interrupt delivery are
   not implemented yet. The delegated function remains unable to initiate DMA;
   current services can perform only bounded BAR register I/O. The kernel's
