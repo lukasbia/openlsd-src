@@ -86,9 +86,34 @@ static int
 wait_fd(int fd, short events, int timeout_ms)
 {
     struct pollfd pfd;
-    int r;
-    pfd.fd = fd; pfd.events = events; pfd.revents = 0;
-    do { r = poll(&pfd, 1, timeout_ms); } while (r < 0 && errno == EINTR);
+    struct timespec start, now;
+    int r, remaining = timeout_ms;
+
+    if (timeout_ms >= 0 && clock_gettime(CLOCK_MONOTONIC, &start) < 0)
+        return -1;
+    pfd.fd = fd;
+    pfd.events = events;
+    for (;;) {
+        pfd.revents = 0;
+        r = poll(&pfd, 1, remaining);
+        if (r >= 0 || errno != EINTR)
+            break;
+        if (timeout_ms < 0)
+            continue;
+        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+            return -1;
+        {
+            int64_t elapsed_ns =
+                (int64_t)(now.tv_sec - start.tv_sec) * 1000000000LL +
+                (int64_t)(now.tv_nsec - start.tv_nsec);
+            int64_t elapsed_ms = (elapsed_ns + 999999LL) / 1000000LL;
+            if (elapsed_ms >= timeout_ms) {
+                errno = ETIMEDOUT;
+                return -1;
+            }
+            remaining = timeout_ms - (int)elapsed_ms;
+        }
+    }
     if (r == 0) { errno = ETIMEDOUT; return -1; }
     if (r < 0) return -1;
     if (pfd.revents & events) return 0;
@@ -126,7 +151,7 @@ recv_packet(int fd, uint16_t expected_type, uint32_t endpoint, uint64_t id,
     if (wait_fd(fd, POLLIN, timeout_ms) < 0) return -1;
     packet = malloc(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
     if (packet == NULL) return -1;
-    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR);
+    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR && !supervisor_stop && !service_stop);
     if (n < 0) { free(packet); return -1; }
     if ((size_t)n < MX_WIRE_HEADER || get32(packet) != MX_MAGIC ||
         get16(packet+4) != MICROX_IPC_VERSION ||
@@ -192,7 +217,7 @@ handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *contex
     if (!packet || !reply) { free(packet); free(reply); return -1; }
     if (peer_is_service_user(fd) < 0) { free(packet); free(reply); return -1; }
     if (wait_fd(fd, POLLIN, 5000) < 0) { free(packet); free(reply); return -1; }
-    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR);
+    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR && !supervisor_stop && !service_stop);
     if (n <= 0) { free(packet); free(reply); return n == 0 ? 0 : -1; }
     if ((size_t)n < MX_WIRE_HEADER || get32(packet) != MX_MAGIC ||
         get16(packet+4) != MICROX_IPC_VERSION || get32(packet+8) != endpoint) {
@@ -265,6 +290,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
         if (set_nosigpipe(client) == 0)
             (void)handle_client(client, endpoint, handler, context);
         close(client);
+        if (service_stop)
+            break;
     }
     close(listener);
     unlink(path);
