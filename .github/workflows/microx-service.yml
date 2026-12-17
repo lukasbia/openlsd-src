@@ -2,11 +2,13 @@ name: microx service IPC
 on:
   push:
     paths:
-      - "Arwin/XUL/microx/service/**"
+      - "Arwin/XUL/microx/**"
+      - "Arwin/XUL/libexec/**"
       - ".github/workflows/microx-service.yml"
   pull_request:
     paths:
-      - "Arwin/XUL/microx/service/**"
+      - "Arwin/XUL/microx/**"
+      - "Arwin/XUL/libexec/**"
       - ".github/workflows/microx-service.yml"
 jobs:
   build-and-test:

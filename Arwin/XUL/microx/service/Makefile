@@ -22,8 +22,9 @@ microx_supervisord: microx_supervisord.c microx_service.o microx_service.h
 test_microx_service: tests/test_microx_service.c microx_service.c microx_service.h
 	$(CC) $(CFLAGS) -I. tests/test_microx_service.c microx_service.c -o $@
 
-test: test_microx_service
+test: test_microx_service microx_supervisord
 	./test_microx_service
+	sh tests/test_supervisord_config.sh
 
 install: all
 	install -d $(DESTDIR)$(LIBDIR) $(DESTDIR)$(INCLUDEDIR) $(DESTDIR)$(PREFIX)/sbin

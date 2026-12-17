@@ -78,7 +78,7 @@ load_config(const char *path, struct loaded_config *config)
     struct stat st;
     FILE *file;
     char *line = NULL;
-    size_t capacity = 0, line_number = 0;
+    size_t capacity = 0;
     ssize_t length;
     int fd, saved = 0, result = -1;
 
@@ -105,15 +105,10 @@ load_config(const char *path, struct loaded_config *config)
         unsigned long endpoint, uid_value = 0, gid_value = 0;
         int have_uid, have_gid;
 
-        line_number++;
         if ((size_t)length > MICROX_CONFIG_MAX_LINE) {
             errno = E2BIG;
             goto out_file;
         }
-        /*
-         * Keep an owned copy because getline() reuses its buffer and the
-         * supervisor retains argv pointers until every child has stopped.
-         */
         /*
          * Keep an owned copy because getline() reuses its buffer and the
          * supervisor retains argv pointers until every child has stopped.
@@ -179,7 +174,6 @@ load_config(const char *path, struct loaded_config *config)
             config->specs[i].run_gid = (gid_t)gid_value;
             config->specs[i].drop_privileges = 1;
         }
-        config->count++;
     }
     if (ferror(file))
         goto out_file;
