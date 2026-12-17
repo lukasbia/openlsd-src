@@ -1648,9 +1648,26 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 	 * Use bus topology lock to ensure that the pci list of devies doesn't
 	 * change while we're traversing the list, in some cases multiple times.
 	 */
-	if (cmd == PCIOCGETCONF || cmd == PCIOCREAD ||
-	    cmd == PCIOCUSERBIND || cmd == PCIOCUSERLEASE ||
-	    cmd == PCIOCUSERUNLEASE || cmd == PCIOCUSERBARIO) {
+	if (cmd == PCIOCGETCONF
+#ifdef COMPAT_FREEBSD32
+	    || cmd == PCIOCGETCONF32
+#endif
+#ifdef COMPAT_FREEBSD14
+	    || cmd == PCIOCGETCONF_FREEBSD14
+#ifdef COMPAT_FREEBSD32
+	    || cmd == PCIOCGETCONF_FREEBSD14_32
+#endif
+#endif
+#ifdef PRE7_COMPAT
+	    || cmd == PCIOCGETCONF_FREEBSD6
+#ifdef COMPAT_FREEBSD32
+	    || cmd == PCIOCGETCONF_FREEBSD6_32
+#endif
+	    || cmd == PCIOCREAD_FREEBSD6
+#endif
+	    || cmd == PCIOCREAD || cmd == PCIOCUSERBIND ||
+	    cmd == PCIOCUSERLEASE || cmd == PCIOCUSERUNLEASE ||
+	    cmd == PCIOCUSERBARIO) {
 		error = devfs_get_cdevpriv((void **)&user_file);
 		if (error != 0)
 			return (error);
@@ -1914,7 +1931,11 @@ getconfexit:
 	case PCIOCREAD:
 	case PCIOCWRITE:
 		io = (struct pci_io *)data;
-		if (cmd == PCIOCREAD && user_file->policy_bound &&
+		if ((cmd == PCIOCREAD
+#ifdef PRE7_COMPAT
+		    || cmd == PCIOCREAD_FREEBSD6
+#endif
+		    ) && user_file->policy_bound &&
 		    !pci_user_same_sel(&user_file->bound_sel, &io->pi_sel)) {
 			error = EPERM;
 			break;
@@ -1938,8 +1959,11 @@ getconfexit:
 			pcidev = pci_find_dbsf(io->pi_sel.pc_domain,
 			    io->pi_sel.pc_bus, io->pi_sel.pc_dev,
 			    io->pi_sel.pc_func);
-			if (pcidev != NULL && cmd == PCIOCREAD &&
-			    user_file->policy_bound &&
+			if (pcidev != NULL && (cmd == PCIOCREAD
+#ifdef PRE7_COMPAT
+			    || cmd == PCIOCREAD_FREEBSD6
+#endif
+			    ) && user_file->policy_bound &&
 			    pcidev != user_file->bound_dev) {
 				error = ENODEV;
 				break;
