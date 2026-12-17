@@ -206,6 +206,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	struct pci_map *pm;
 	device_t pcidev;
 	pci_addr_t bar_length;
+	uint16_t command;
 	int bar;
 
 	if (file->lease_count >= PCI_USER_MAX_LEASES)
@@ -252,6 +253,18 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		(void)pci_user_release_bar_lease(lease);
 		return (ENXIO);
 	}
+
+	/*
+	 * A device may retain bus-master enablement from firmware or an earlier
+	 * driver even when it is currently unattached.  Keep DMA disabled until
+	 * a kernel driver explicitly reinitializes the device.  The generic
+	 * NewBus attach path also rejects devices pinned by a user BAR lease.
+	 */
+	command = pci_read_config(pcidev, PCIR_COMMAND, 2);
+	if ((command & PCIM_CMD_BUSMASTEREN) != 0)
+		pci_write_config(pcidev, PCIR_COMMAND,
+		    command & ~PCIM_CMD_BUSMASTEREN, 2);
+
 	lease->id = pci_user_next_lease_id++;
 	if (lease->id == 0)
 		lease->id = pci_user_next_lease_id++;
