@@ -21,8 +21,9 @@ is restarted and the surviving worker process is terminated.
 
 ## Service configuration
 
-The supervisor accepts a root-owned, non-group/world-writable configuration
-file with `-c`. It is intentionally a simple whitespace-delimited format, not
+The supervisor accepts a configuration file owned by its effective UID and
+not writable by group/other with `-c`. When started by the boot rc service,
+that means a root-owned file. It is intentionally a simple whitespace-delimited format, not
 a shell script:
 
 ```text
@@ -30,7 +31,10 @@ a shell script:
 echo 1 /var/run/microx/echo/endpoint.sock 1001 1001 /usr/local/libexec/microx/echo /var/run/microx/echo/endpoint.sock 1
 ```
 
-Use `-` for both UID and GID to retain the supervisor's credentials. Quoting,
+Use `-` for both UID and GID to retain the supervisor's credentials. Under the
+boot rc service that means root, so use a dedicated non-root UID/GID for
+untrusted or fault-prone services. Explicit UID/GID privilege dropping rejects
+UID 0 or GID 0. Quoting,
 variable expansion, and whitespace inside a field are not supported. The
 parser rejects malformed records, more than 64 services, more than 128 fields
 per record, and configuration files that are not regular files owned by the
