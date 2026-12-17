@@ -81,11 +81,21 @@ firmware registration and chipset request names.
 ## Architecture and validation
 
 The AMD64 and ARM64 `OPENLSD` kernel configurations enable the supported
-frontends, chipset engines, and IWM/RTWN firmware. Cross-build CI is configured
-for both architectures. A queued CI run is not a successful build, and source
-integration is not proof of hardware operation. Driver initialization,
-firmware loading, scanning, association, transmit/receive, suspend/resume, and
-detach still require runtime validation on supported devices.
+frontends, chipset engines, and IWM/RTWN firmware. The current Wi-Fi adapters
+are kernel-resident I/O Bus adapters around imported chipset engines and
+net80211; they are not yet MicroX-isolated user-space driver services.
+
+The separate MicroX PCI descriptor path currently provides bounded BAR
+register access only. User-space DMA buffer mapping, per-device IOMMU domain
+isolation, interrupt delivery, firmware lifecycle, and surprise-removal-safe
+teardown are not implemented. Do not move these chipset engines into MicroX
+until those kernel interfaces exist and have been tested.
+
+Cross-build CI is configured for both architectures. A queued CI run is not a
+successful build, and source integration is not proof of hardware operation.
+Driver initialization, firmware loading, scanning, association,
+transmit/receive, suspend/resume, and detach still require runtime validation
+on supported devices.
 
 
 ## Source layout
