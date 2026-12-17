@@ -397,6 +397,25 @@ pci_user_device_bound_by_other(struct pci_user_file *file,
 }
 
 /*
+ * Raw privileged config writes must not bypass a live delegated reservation.
+ * Called with bus_topo_lock held.
+ */
+static bool
+pci_user_device_reserved(device_t dev)
+{
+	struct pci_user_file *file;
+
+	if (pci_user_device_quarantined(dev) ||
+	    pci_user_device_has_active_lease(dev))
+		return (true);
+	TAILQ_FOREACH(file, &pci_user_bound_files, bound_link) {
+		if (file->policy_bound && file->bound_dev == dev)
+			return (true);
+	}
+	return (false);
+}
+
+/*
  * Bind a privileged launcher descriptor to one device and service identity.
  * This ioctl is intentionally not delegated to the driver process.
  */
@@ -2018,6 +2037,17 @@ getconfexit:
 				break;
 			}
 			if (pcidev) {
+#ifdef PRE7_COMPAT
+				if ((cmd == PCIOCWRITE ||
+				    cmd == PCIOCWRITE_FREEBSD6) &&
+				    pci_user_device_reserved(pcidev)) {
+#else
+				if (cmd == PCIOCWRITE &&
+				    pci_user_device_reserved(pcidev)) {
+#endif
+					error = EBUSY;
+					break;
+				}
 #ifdef PRE7_COMPAT
 				if (cmd == PCIOCWRITE || cmd == PCIOCWRITE_FREEBSD6)
 #else
