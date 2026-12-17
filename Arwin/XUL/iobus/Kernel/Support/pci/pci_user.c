@@ -260,8 +260,9 @@ pci_user_file_dtor(void *arg)
 			 * function unsafe.  Quarantine them together and invalidate
 			 * their per-open lease identifiers.
 			 */
-			pci_user_quarantine_device_leases(lease->dev);
-			if (!lease->active)
+			if (lease->active)
+				pci_user_quarantine_device_leases(lease->dev);
+			else
 				pci_user_quarantine_lease(lease);
 		}
 	}
@@ -582,6 +583,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	 */
 	lease = malloc(sizeof(*lease), M_DEVBUF, M_WAITOK | M_ZERO);
 	lease->dev = pcidev;
+	lease->owner = file;
 	lease->type = PCI_BAR_MEM(pm->pm_value) ?
 	    SYS_RES_MEMORY : SYS_RES_IOPORT;
 	lease->rid = bar;
@@ -601,7 +603,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		 * The device may still be bus mastering or have pending
 		 * transactions.  Keep the busy reference and an inspectable record.
 		 */
-		TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
+		pci_user_quarantine_device_leases(pcidev);
+		pci_user_quarantine_lease(lease);
 		return (error);
 	}
 	if (!pci_bar_enabled(pcidev, pm)) {
@@ -616,7 +619,6 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		free(lease, M_DEVBUF);
 		return (EBUSY);
 	}
-	lease->owner = file;
 	lease->active = true;
 	TAILQ_INSERT_TAIL(&pci_user_active_leases, lease, active_link);
 	lease->length = rman_get_size(lease->resource);
@@ -629,7 +631,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 			 * The release helper deliberately leaves the resource and
 			 * device busy reference intact on failure.  Preserve its record.
 			 */
-			TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
+			pci_user_quarantine_device_leases(pcidev);
 		}
 		return (ENXIO);
 	}
@@ -644,6 +646,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	}
 	TAILQ_INSERT_TAIL(&file->leases, lease, link);
 	file->lease_count++;
+	lease->in_file = true;
 	request->pul_id = lease->id;
 	request->pul_length = lease->length;
 	return (0);
@@ -2024,10 +2027,15 @@ getconfexit:
 		}
 		TAILQ_REMOVE(&user_file->leases, held_lease, link);
 		user_file->lease_count--;
+		held_lease->in_file = false;
 		error = pci_user_release_bar_lease(held_lease);
 		if (error != 0) {
-			TAILQ_INSERT_TAIL(&user_file->leases, held_lease, link);
-			user_file->lease_count++;
+			device_printf(held_lease->dev,
+			    "failed to release user PCI BAR lease; device quarantined\\n");
+			if (held_lease->active)
+				pci_user_quarantine_device_leases(held_lease->dev);
+			else
+				pci_user_quarantine_lease(held_lease);
 		}
 		break;
 
