@@ -436,8 +436,7 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 			continue;
 		pm = pci_find_bar(pcidev, PCIR_BAR(bar));
 		if (pm == NULL ||
-		    pm->pm_size >= sizeof(pci_addr_t) * NBBY ||
-		    !pci_bar_enabled(pcidev, pm))
+		    pm->pm_size >= sizeof(pci_addr_t) * NBBY)
 			return (EINVAL);
 	}
 
@@ -639,11 +638,6 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 			return (error);
 		}
 	}
-	if (!pci_bar_enabled(pcidev, pm)) {
-		device_unbusy(pcidev);
-		free(lease, M_DEVBUF);
-		return (ENXIO);
-	}
 	lease->resource = bus_alloc_resource_any(pcidev, lease->type,
 	    &lease->rid, RF_ACTIVE);
 	if (lease->resource == NULL) {
@@ -653,6 +647,15 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	}
 	lease->active = true;
 	TAILQ_INSERT_TAIL(&pci_user_active_leases, lease, active_link);
+	if (!pci_bar_enabled(pcidev, pm)) {
+		error = pci_user_release_bar_lease(lease);
+		if (error != 0) {
+			device_printf(pcidev,
+			    "failed to roll back disabled user BAR; device quarantined\\n");
+			pci_user_quarantine_device_leases(pcidev);
+		}
+		return (ENXIO);
+	}
 	lease->length = rman_get_size(lease->resource);
 	if (lease->length == 0 || lease->length > bar_length) {
 		error = pci_user_release_bar_lease(lease);
