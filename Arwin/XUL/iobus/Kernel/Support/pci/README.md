@@ -72,6 +72,7 @@ descriptors, drops supplementary groups/GID/UID, and then execs the driver.
 The driver receives `IOBUS_PCI_FD=3`.
 
 The user-space library `IOBusPCIResourceClient.h/.c` provides
+`IOBusPCIResourceEnumerate()`, `IOBusPCIResourceReadConfig()`, and
 `IOBusPCIResourceOpenFD()`. It duplicates the inherited descriptor and
 acquires a kernel BAR lease. The duplicate shares the same per-open kernel
 lease set. Explicit close releases the lease; if the driver crashes, the
