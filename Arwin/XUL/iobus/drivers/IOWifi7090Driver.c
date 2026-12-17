@@ -234,6 +234,37 @@ IOWifi7090BackendUnregister(const struct IOWifi7090Backend *backend)
 }
 
 int
+IOWifi7090Probe(const struct IOWifi7090Device *device)
+{
+	struct IOWifi7090BackendSlot *slot;
+	enum IOWifi7090Vendor vendor;
+	u_int cursor;
+
+	if (device == NULL)
+		return (EINVAL);
+
+	if (device->transport == IOWIFI7090_TRANSPORT_PCIE)
+		vendor = IOWifi7090MatchPCI(device->vendor_id, device->device_id,
+		    device->class_code, device->subclass);
+	else
+		vendor = IOWifi7090MatchPeripheral(device->vendor_id,
+		    device->device_id, device->transport);
+	if (vendor == IOWIFI7090_VENDOR_UNKNOWN)
+		return (ENXIO);
+
+	cursor = 0;
+	while ((slot = iowifi7090_backend_acquire(vendor, &cursor)) != NULL) {
+		int error;
+
+		error = slot->backend->probe(device);
+		iowifi7090_backend_release(slot);
+		if (error == 0)
+			return (0);
+	}
+	return (ENXIO);
+}
+
+int
 IOWifi7090Attach(const struct IOWifi7090Device *device,
     struct IOWifi7090Instance **result)
 {
