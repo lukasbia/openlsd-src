@@ -211,40 +211,68 @@ pci_user_find_bar_lease(struct pci_user_file *file, uint64_t id)
 	return (NULL);
 }
 
-static void
+static int
 pci_user_quiesce_device(device_t dev)
 {
 	struct pci_devinfo *dinfo;
-	uint16_t command, control;
+	uint16_t command, control, verify;
 
 	dinfo = device_get_ivars(dev);
 	command = pci_read_config(dev, PCIR_COMMAND, 2);
+	if (command == 0xffff)
+		return (ENODEV);
 	command &= ~PCIM_CMD_BUSMASTEREN;
 	command |= PCIM_CMD_INTxDIS;
 	pci_write_config(dev, PCIR_COMMAND, command, 2);
+	verify = pci_read_config(dev, PCIR_COMMAND, 2);
+	if (verify == 0xffff ||
+	    (verify & (PCIM_CMD_BUSMASTEREN | PCIM_CMD_INTxDIS)) !=
+	    PCIM_CMD_INTxDIS)
+		return (EIO);
 
 	if (dinfo->cfg.msi.msi_location != 0) {
 		control = pci_read_config(dev,
 		    dinfo->cfg.msi.msi_location + PCIR_MSI_CTRL, 2);
+		if (control == 0xffff)
+			return (ENODEV);
 		control &= ~PCIM_MSICTRL_MSI_ENABLE;
 		pci_write_config(dev,
 		    dinfo->cfg.msi.msi_location + PCIR_MSI_CTRL, control, 2);
+		verify = pci_read_config(dev,
+		    dinfo->cfg.msi.msi_location + PCIR_MSI_CTRL, 2);
+		if (verify == 0xffff || (verify & PCIM_MSICTRL_MSI_ENABLE) != 0)
+			return (EIO);
 	}
 	if (dinfo->cfg.msix.msix_location != 0) {
 		control = pci_read_config(dev,
 		    dinfo->cfg.msix.msix_location + PCIR_MSIX_CTRL, 2);
+		if (control == 0xffff)
+			return (ENODEV);
 		control &= ~PCIM_MSIXCTRL_MSIX_ENABLE;
 		control |= PCIM_MSIXCTRL_FUNCTION_MASK;
 		pci_write_config(dev,
 		    dinfo->cfg.msix.msix_location + PCIR_MSIX_CTRL, control, 2);
+		verify = pci_read_config(dev,
+		    dinfo->cfg.msix.msix_location + PCIR_MSIX_CTRL, 2);
+		if (verify == 0xffff ||
+		    (verify & (PCIM_MSIXCTRL_MSIX_ENABLE |
+		    PCIM_MSIXCTRL_FUNCTION_MASK)) != PCIM_MSIXCTRL_FUNCTION_MASK)
+			return (EIO);
 	}
 	if (dinfo->cfg.ht.ht_msimap != 0) {
 		control = pci_read_config(dev,
 		    dinfo->cfg.ht.ht_msimap + PCIR_HT_COMMAND, 2);
+		if (control == 0xffff)
+			return (ENODEV);
 		control &= ~PCIM_HTCMD_MSI_ENABLE;
 		pci_write_config(dev,
 		    dinfo->cfg.ht.ht_msimap + PCIR_HT_COMMAND, control, 2);
+		verify = pci_read_config(dev,
+		    dinfo->cfg.ht.ht_msimap + PCIR_HT_COMMAND, 2);
+		if (verify == 0xffff || (verify & PCIM_HTCMD_MSI_ENABLE) != 0)
+			return (EIO);
 	}
+	return (0);
 }
 
 static int
@@ -252,27 +280,31 @@ pci_user_reset_device(device_t dev)
 {
 	struct pci_devinfo *dinfo;
 	uint16_t status;
+	int error;
 
 	/*
-	 * Quiesce DMA and interrupt generation before attempting any reset.
-	 * If normal transaction drain times out, force FLR only after this
-	 * initial quiesce has taken effect.
+	 * Verify that DMA and interrupt generation are disabled before reset.
+	 * Read-back failures are fatal: never grant or return a BAR lease when
+	 * the function's quiescent state cannot be established.
 	 */
-	pci_user_quiesce_device(dev);
+	error = pci_user_quiesce_device(dev);
+	if (error != 0)
+		return (error);
 	if (!pcie_flr(dev, 1000, false)) {
-		pci_user_quiesce_device(dev);
+		error = pci_user_quiesce_device(dev);
+		if (error != 0)
+			return (error);
 		if (!pcie_flr(dev, 1000, true))
 			return (EBUSY);
 	}
 	dinfo = device_get_ivars(dev);
 	status = pci_read_config(dev,
 	    dinfo->cfg.pcie.pcie_location + PCIER_DEVICE_STA, 2);
-	if ((status & PCIEM_STA_TRANSACTION_PND) != 0) {
-		pci_user_quiesce_device(dev);
+	if (status == 0xffff)
+		return (ENODEV);
+	if ((status & PCIEM_STA_TRANSACTION_PND) != 0)
 		return (EBUSY);
-	}
-	pci_user_quiesce_device(dev);
-	return (0);
+	return (pci_user_quiesce_device(dev));
 }
 
 static int
@@ -312,7 +344,9 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		return (EINVAL);
 
 	/* Hold the NewBus device alive until this file releases the lease. */
-	device_busy(pcidev);
+	error = device_busy(pcidev);
+	if (error != 0)
+		return (error);
 	error = pci_user_reset_device(pcidev);
 	if (error != 0) {
 		device_printf(pcidev,
