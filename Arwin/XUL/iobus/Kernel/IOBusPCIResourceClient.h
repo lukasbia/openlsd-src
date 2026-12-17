@@ -1,0 +1,31 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 OpenLSD contributors.
+ *
+ * User-space wrapper for per-open PCI BAR leases. The caller must have
+ * permission to open the configured PCI device node read/write.
+ */
+#ifndef IOBUS_PCI_RESOURCE_CLIENT_H
+#define IOBUS_PCI_RESOURCE_CLIENT_H
+
+#include <stdint.h>
+
+struct IOBusPCIResource {
+    int fd;
+    uint64_t lease_id;
+    uint64_t length;
+};
+
+#define IOBUS_PCI_RESOURCE_READ_ONLY 0u
+#define IOBUS_PCI_RESOURCE_READ_WRITE 1u
+
+int IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
+    const char *device_path, uint32_t domain, uint8_t bus, uint8_t device,
+    uint8_t function, uint32_t bar, uint32_t access, uint64_t *length);
+int IOBusPCIResourceRead(struct IOBusPCIResource *resource,
+    uint64_t offset, uint32_t width, uint64_t *value);
+int IOBusPCIResourceWrite(struct IOBusPCIResource *resource,
+    uint64_t offset, uint32_t width, uint64_t value);
+int IOBusPCIResourceClose(struct IOBusPCIResource *resource);
+
+#endif
