@@ -283,6 +283,13 @@ pci_user_device_quarantined(device_t dev)
 }
 
 static bool
+pci_user_same_sel(const struct pcisel *a, const struct pcisel *b)
+{
+	return (a->pc_domain == b->pc_domain && a->pc_bus == b->pc_bus &&
+	    a->pc_dev == b->pc_dev && a->pc_func == b->pc_func);
+}
+
+static bool
 pci_user_device_bound_by_other(struct pci_user_file *file,
     const struct pcisel *sel)
 {
@@ -294,13 +301,6 @@ pci_user_device_bound_by_other(struct pci_user_file *file,
 			return (true);
 	}
 	return (false);
-}
-
-static bool
-pci_user_same_sel(const struct pcisel *a, const struct pcisel *b)
-{
-	return (a->pc_domain == b->pc_domain && a->pc_bus == b->pc_bus &&
-	    a->pc_dev == b->pc_dev && a->pc_func == b->pc_func);
 }
 
 /*
@@ -339,8 +339,7 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request,
 	if (pcidev == NULL)
 		return (ENODEV);
 	if (device_is_attached(pcidev) ||
-	    pci_user_device_quarantined(pcidev) ||
-	    pci_user_device_bound_by_other(file, &request->pul_sel))
+	    pci_user_device_quarantined(pcidev))
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
@@ -494,7 +493,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	if (pcidev == NULL)
 		return (ENODEV);
 	if (device_is_attached(pcidev) ||
-	    pci_user_device_quarantined(pcidev))
+	    pci_user_device_quarantined(pcidev) ||
+	    pci_user_device_bound_by_other(file, &request->pul_sel))
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
