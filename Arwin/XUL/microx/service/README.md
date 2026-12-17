@@ -43,7 +43,7 @@ and validated before the supervisor starts any child.
 
 Each service's socket parent directory must already exist and be writable by
 the service UID/GID. Create a private directory for each service and set its
-ownership before enabling it. The socket itself is created with mode 0600.
+ownership before enabling it. The socket parent directory must not be group/world-writable, except for a root-owned sticky directory such as `/tmp`. The service verifies the bound socket owner and records its inode; shutdown removes only that exact socket, and a failed `bind()` never unlinks an existing path. The socket itself is created with mode 0600.
 
 To enable the boot-time rc service, install the supervisor and rc script,
 copy `/etc/microx/services.conf.example` to `/etc/microx/services.conf`, edit

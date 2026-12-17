@@ -367,7 +367,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
     if (sigaction(SIGTERM, &sa, &old_term) < 0) {
         saved = errno;
         (void)sigaction(SIGINT, &old_int, NULL);
-        close(listener); unlink(path); errno = saved; return -1;
+        close(listener); unlink_bound_socket(path, &bound_socket); errno = saved; return -1;
     }
     for (;;) {
         client = accept(listener, NULL, NULL);
