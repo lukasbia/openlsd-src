@@ -198,6 +198,17 @@ struct pci_user_unlease {
 	uint64_t	puu_lease_id;
 };
 
+/*
+ * Privileged per-open delegation policy.  The launcher binds one descriptor
+ * to one PCI function, one non-root service UID, and an allowed BAR mask
+ * before dropping credentials.
+ */
+struct pci_user_bind {
+	struct pcisel	pub_sel;
+	uint32_t	pub_uid;
+	uint32_t	pub_bar_mask;
+};
+
 #define	PCIOCREAD	_IOWR('p', 2, struct pci_io)
 #define	PCIOCWRITE	_IOWR('p', 3, struct pci_io)
 #define	PCIOCATTACHED	_IOWR('p', 4, struct pci_io)
@@ -209,5 +220,6 @@ struct pci_user_unlease {
 #define	PCIOCUSERLEASE	_IOWR('p', 11, struct pci_user_lease)
 #define	PCIOCUSERUNLEASE	_IOW('p', 12, struct pci_user_unlease)
 #define	PCIOCUSERBARIO	_IOWR('p', 13, struct pci_user_bar_io)
+#define	PCIOCUSERBIND	_IOW('p', 14, struct pci_user_bind)
 
 #endif /* !_SYS_PCIIO_H_ */
