@@ -198,6 +198,41 @@ pci_user_find_bar_lease(struct pci_user_file *file, uint64_t id)
 	return (NULL);
 }
 
+static void
+pci_user_disable_interrupts(device_t dev)
+{
+	struct pci_devinfo *dinfo;
+	uint16_t command, control;
+
+	dinfo = device_get_ivars(dev);
+	command = pci_read_config(dev, PCIR_COMMAND, 2);
+	command |= PCIM_CMD_INTxDIS;
+	pci_write_config(dev, PCIR_COMMAND, command, 2);
+
+	if (dinfo->cfg.msi.msi_location != 0) {
+		control = pci_read_config(dev,
+		    dinfo->cfg.msi.msi_location + PCIR_MSI_CTRL, 2);
+		control &= ~PCIM_MSICTRL_MSI_ENABLE;
+		pci_write_config(dev,
+		    dinfo->cfg.msi.msi_location + PCIR_MSI_CTRL, control, 2);
+	}
+	if (dinfo->cfg.msix.msix_location != 0) {
+		control = pci_read_config(dev,
+		    dinfo->cfg.msix.msix_location + PCIR_MSIX_CTRL, 2);
+		control &= ~PCIM_MSIXCTRL_MSIX_ENABLE;
+		control |= PCIM_MSIXCTRL_FUNCTION_MASK;
+		pci_write_config(dev,
+		    dinfo->cfg.msix.msix_location + PCIR_MSIX_CTRL, control, 2);
+	}
+	if (dinfo->cfg.ht.ht_msimap != 0) {
+		control = pci_read_config(dev,
+		    dinfo->cfg.ht.ht_msimap + PCIR_HT_COMMAND, 2);
+		control &= ~PCIM_HTCMD_MSI_ENABLE;
+		pci_write_config(dev,
+		    dinfo->cfg.ht.ht_msimap + PCIR_HT_COMMAND, control, 2);
+	}
+}
+
 static int
 pci_user_create_bar_lease(struct pci_user_file *file,
     struct pci_user_lease *request)
@@ -261,9 +296,10 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	 * NewBus attach path also rejects devices pinned by a user BAR lease.
 	 */
 	command = pci_read_config(pcidev, PCIR_COMMAND, 2);
-	if ((command & PCIM_CMD_BUSMASTEREN) != 0)
-		pci_write_config(pcidev, PCIR_COMMAND,
-		    command & ~PCIM_CMD_BUSMASTEREN, 2);
+	command &= ~PCIM_CMD_BUSMASTEREN;
+	command |= PCIM_CMD_INTxDIS;
+	pci_write_config(pcidev, PCIR_COMMAND, command, 2);
+	pci_user_disable_interrupts(pcidev);
 
 	lease->id = pci_user_next_lease_id++;
 	if (lease->id == 0)
