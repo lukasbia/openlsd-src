@@ -48,4 +48,26 @@ are implemented and tested.
 Retain all applicable FreeBSD and third-party notices in imported files.
 Review the parent [COPYRIGHT](../../COPYRIGHT) file and local component
 licenses before redistribution.
-\n\n## PCI user-process boundary\n\nThe initial read-only PCI configuration broker and its wire/client ABI live in `IOBusPCIBrokerProtocol.h`, `IOBusPCIBrokerClient.h`, and `Support/pci/iobus_pci_broker.c`. It supports PCI enumeration and bounded configuration-register reads through MicroX IPC. It is not a kernel resource broker: BAR mapping, DMA/IOMMU ownership, interrupt delivery, kernel-driver detach, and revocation are not implemented. Do not move a hardware driver to user space until those resource APIs exist.\n
+
+
+## PCI user-process boundary
+
+The read-only PCI configuration broker and its wire/client ABI live in
+`IOBusPCIBrokerProtocol.h`, `IOBusPCIBrokerClient.h`, and
+`Support/pci/iobus_pci_broker.c`. It supports PCI enumeration and bounded
+configuration-register reads through MicroX IPC.
+
+The imported FreeBSD PCI character-device path now rejects raw BAR mappings
+(`PCIOCBARMMAP`) and BAR register operations (`PCIOCBARIO`) while a kernel
+driver is attached to the target PCI function. The check runs while the PCI
+topology lock is held, so NewBus attach/detach cannot race the individual
+operation. This is defense in depth for the legacy `/dev/pci` interface; it
+does not create a persistent device lease and does not grant user processes
+BAR access through the MicroX broker.
+
+The resource-broker boundary is still incomplete. There is no per-open kernel
+lease handle, BAR lifetime/revocation tracking, DMA/IOMMU domain assignment,
+interrupt delivery, or hot-unplug cleanup. The current broker is therefore
+not sufficient to run Intel, Realtek, or other Wi-Fi drivers in user space.
+Do not treat the PCI configuration broker as a hardware-driver isolation
+framework.
