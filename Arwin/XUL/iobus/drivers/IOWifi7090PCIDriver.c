@@ -22,7 +22,7 @@
 #include <dev/rtwn/pci/rtwn_pci_var.h>
 
 #include "IOWifi7090Driver.h"
-#include <dev/rtwn/pci/rtwn_pci_attach.h>
+#include <dev/rtwn/pci/rtwn_pci_iowifi.h>
 #include <dev/iwm/if_iwm_iowifi.h>
 
 struct IOWifi7090PCISoftc {
