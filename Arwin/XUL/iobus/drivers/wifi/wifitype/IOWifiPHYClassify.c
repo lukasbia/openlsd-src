@@ -81,7 +81,7 @@ IOWifiPHYClassifyIEs(const uint8_t *ies, size_t length, uint32_t frequency,
 		else if (id == IOWIFI_ELEMID_EXT && elen >= 2) {
 			if (body[0] == IOWIFI_EXT_HE_CAP && elen >= 22)
 				he = true;
-			else if (body[0] == IOWIFI_EXT_EHT_CAP && elen >= 14)
+			else if (body[0] == IOWIFI_EXT_EHT_CAP && elen >= 16)
 				eht = true;
 		}
 		offset += (size_t)elen + 2;

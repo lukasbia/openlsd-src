@@ -120,6 +120,7 @@ iowifi_parse_wpa(const uint8_t *ie, size_t total,
 {
 	const uint8_t *p, *end;
 	uint16_t count;
+	bool found_akm;
 	u_int i;
 
 	if (total < 2 || ie[0] != IOWIFI_ELEMID_VENDOR ||
@@ -147,14 +148,15 @@ iowifi_parse_wpa(const uint8_t *ie, size_t total,
 	if (count == 0 || (size_t)(end - p) < (size_t)count * 4)
 		return (EINVAL);
 	/*
-	 * A structurally valid WPA1 IE is enough to classify the network as
-	 * legacy WPA and insecure. Do not accidentally call it WEP merely because
-	 * its AKM selector is an uncommon WPA1 variant.
+	 * Any recognized WPA1 AKM selector is enough to classify this as WPA1;
+	 * uncommon selector types remain insecure rather than being called WEP.
 	 */
+	found_akm = false;
 	for (i = 0; i < count; i++, p += 4)
-		(void)iowifi_wpa_oui(p);
-	ad->wpa_present = true;
-	return (0);
+		if (iowifi_wpa_oui(p))
+			found_akm = true;
+	ad->wpa_present = found_akm;
+	return (found_akm ? 0 : ENOTSUP);
 }
 
 int
