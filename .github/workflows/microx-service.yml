@@ -14,6 +14,10 @@ on:
       - "Arwin/XUL/iobus/Kernel/subr_bus.c"
       - "Arwin/XUL/iobus/Kernel/Support/pci/iobus_pci_*"
       - "Arwin/XUL/iobus/Kernel/Support/pci/tests/**"
+      - "Arwin/XUL/iobus/Kernel/IOBusPCIResourceClient.*"
+      - "Arwin/XUL/sys/sys/pciio.h"
+      - "Arwin/XUL/iobus/Kernel/Support/pci/pci_user.c"
+      - "Arwin/XUL/iobus/Kernel/subr_bus.c"
       - "Arwin/XUL/libexec/**"
       - "Arwin/XUL/lib/libmicrox_service/**"
       - "Arwin/XUL/lib/Makefile"
@@ -50,3 +54,18 @@ jobs:
         run: |
           make -C Arwin/XUL/microx/service clean
           make -C Arwin/XUL/microx/service test CFLAGS="-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer"
+
+  freebsd-userland:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build FreeBSD PCI client, launcher, and broker
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          mem: 4096
+          prepare: |
+            pkg install -y gmake
+          run: |
+            gmake -C Arwin/XUL/microx/service clean all
+            gmake -C Arwin/XUL/microx/service test
