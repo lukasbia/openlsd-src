@@ -12,27 +12,27 @@ ident OPENLSD
 device ums
 
 # Storage controllers and media
-nodevice ahci scbus da cd pass nvme nvd umass
-nodevice mmc mmcsd sdhci sdhci_xenon dwmmc dwmmc_altera dwmmc_hisi
-nodevice mtk_msdc aw_mmc
+nodevice ahci, scbus, da, cd, pass, nvme, nvd, umass
+nodevice mmc, mmcsd, sdhci, sdhci_xenon, dwmmc, dwmmc_altera, dwmmc_hisi
+nodevice mtk_msdc, aw_mmc
 
 # Ethernet, Wi-Fi, and network interface hardware
-nodevice iflib em ix mdio mii miibus netmap
-nodevice al_eth awg dwc dwc_rk dwc_socfpga axa msk bge
-nodevice genet muge smsc vchiq vnic neta etherswitch miiproxy
-nodevice qcom_mdio cgem eqos re ure enetc dpaa2 sff ffec
-nodevice aw_thermal mv_thermal rk_dwmmc rk_emmcphy sdhci_xilinx
+nodevice iflib, em, ix, mdio, mii, miibus, netmap
+nodevice al_eth, awg, dwc, dwc_rk, dwc_socfpga, axa, msk, bge
+nodevice genet, muge, smsc, vchiq, vnic, neta, etherswitch, miiproxy
+nodevice qcom_mdio, cgem, eqos, re, ure, enetc, dpaa2, sff, ffec
+nodevice aw_thermal, mv_thermal, rk_dwmmc, rk_emmcphy, sdhci_xilinx
 
 # Virtual-machine network, storage, and display devices
-nodevice virtio virtio_pci virtio_mmio virtio_blk virtio_gpu
-nodevice virtio_scmi virtio_scsi vtnet vmx pvscsi hyperv
+nodevice virtio, virtio_pci, virtio_mmio, virtio_blk, virtio_gpu
+nodevice virtio_scmi, virtio_scsi, vtnet, vmx, pvscsi, hyperv
 
 # Audio and multimedia hardware
-nodevice sound a10_codec aw_i2s a33_codec a64_codec
+nodevice sound, a10_codec, aw_i2s, a33_codec, a64_codec
 
 # Display and hardware acceleration
-nodevice vt_efifb vt_simplefb
-nodevice armv8crypto armv8_rng safexcel
+nodevice vt_efifb, vt_simplefb
+nodevice armv8crypto, armv8_rng, safexcel
 
 # Miscellaneous hardware support not retained in this base kernel
-nodevice cpufreq tpm
+nodevice cpufreq, tpm
