@@ -18,10 +18,12 @@
  * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DAMAGES ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE.
  */
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -130,6 +132,32 @@ recv_packet(int fd, uint16_t expected_type, uint32_t endpoint, uint64_t id,
 }
 
 static int
+peer_is_service_user(int fd)
+{
+    uid_t peer_uid;
+    gid_t peer_gid;
+#if defined(__FreeBSD__) || defined(__APPLE__) || defined(__OpenBSD__) || defined(__NetBSD__)
+    if (getpeereid(fd, &peer_uid, &peer_gid) < 0)
+        return -1;
+#elif defined(SO_PEERCRED)
+    struct mx_peercred { pid_t pid; uid_t uid; gid_t gid; } cred;
+    socklen_t cred_len = sizeof(cred);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &cred_len) < 0)
+        return -1;
+    if (cred_len < sizeof(cred)) { errno = EPROTO; return -1; }
+    peer_uid = cred.uid;
+    peer_gid = cred.gid;
+#else
+    (void)fd;
+    errno = ENOTSUP;
+    return -1;
+#endif
+    (void)peer_gid;
+    if (peer_uid != geteuid()) { errno = EACCES; return -1; }
+    return 0;
+}
+
+static int
 handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *context)
 {
     unsigned char *packet, *reply;
@@ -143,6 +171,7 @@ handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *contex
     packet = malloc(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
     reply = malloc(MICROX_IPC_MAX_PAYLOAD);
     if (!packet || !reply) { free(packet); free(reply); return -1; }
+    if (peer_is_service_user(fd) < 0) { free(packet); free(reply); return -1; }
     if (wait_fd(fd, POLLIN, 5000) < 0) { free(packet); free(reply); return -1; }
     do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR);
     if (n <= 0) { free(packet); free(reply); return n == 0 ? 0 : -1; }
@@ -157,7 +186,7 @@ handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *contex
     errno = 0;
     result = handler(endpoint, id, packet+MX_WIRE_HEADER, size, reply, &reply_size, context);
     if (reply_size > MICROX_IPC_MAX_PAYLOAD) { errno = EMSGSIZE; goto fail; }
-    status = result < 0 ? (errno ? errno : EIO) : result;
+    status = result < 0 ? (errno ? errno : EIO) : 0;
     if (send_packet(fd, result < 0 ? MICROX_IPC_F_ERROR : MICROX_IPC_F_REPLY,
         endpoint, id, status, reply, result < 0 ? 0 : reply_size) < 0) goto fail;
     free(packet); free(reply); return 0;
@@ -204,7 +233,8 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
     int32_t status = 0;
     if (request_size > MICROX_IPC_MAX_PAYLOAD) { errno = EMSGSIZE; return -1; }
     if (endpoint == 0 || (request_size && request == NULL) || reply_size == NULL ||
-        timeout_ms < 0 || make_address(path, &sun, &len) < 0) { errno = EINVAL; return -1; }
+        timeout_ms < 0) { errno = EINVAL; return -1; }
+    if (make_address(path, &sun, &len) < 0) return -1;
     fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (fd < 0) return -1;
     flags = fcntl(fd, F_GETFL, 0);
@@ -237,6 +267,16 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
     if (pid < 0) return -1;
     if (pid == 0) {
         char *const fallback[] = { (char *)spec->program, NULL };
+        if (spec->drop_privileges) {
+            gid_t groups[1];
+            groups[0] = spec->run_gid;
+            if (setgroups(1, groups) < 0 ||
+                setgid(spec->run_gid) < 0 || setuid(spec->run_uid) < 0)
+                _exit(126);
+            if (getuid() != spec->run_uid || geteuid() != spec->run_uid ||
+                getgid() != spec->run_gid || getegid() != spec->run_gid)
+                _exit(126);
+        }
         execv(spec->program, spec->argv ? spec->argv : fallback);
         _exit(127);
     }
@@ -267,8 +307,21 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     supervisor_stop = 0;
     if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) { free(states); return -1; }
     for (i = 0; i < count; i++) {
+        size_t j;
         if (!specs[i].name || !specs[i].program || !specs[i].socket_path ||
-            specs[i].endpoint == 0 || start_child(&specs[i], &states[i]) < 0) { failed = 1; break; }
+            specs[i].endpoint == 0 ||
+            (specs[i].drop_privileges && geteuid() != 0)) {
+            errno = EINVAL; failed = 1; break;
+        }
+        for (j = 0; j < i; j++) {
+            if (specs[i].endpoint == specs[j].endpoint ||
+                strcmp(specs[i].socket_path, specs[j].socket_path) == 0) {
+                errno = EEXIST; failed = 1; break;
+            }
+        }
+        if (failed || start_child(&specs[i], &states[i]) < 0) {
+            failed = 1; break;
+        }
     }
     while (!supervisor_stop && !failed) {
         (void)nanosleep(&delay, NULL);
