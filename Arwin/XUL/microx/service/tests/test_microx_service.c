@@ -32,6 +32,72 @@ static int crash_once(const char *counter)
     fclose(fp);
     return 0;
 }
+static int fault_handler(uint32_t endpoint, uint64_t id, const void *request,
+    size_t request_size, void *reply, size_t *reply_size, void *context)
+{
+    (void)endpoint; (void)id; (void)context;
+    if (request_size == 5 && memcmp(request, "crash", 5) == 0)
+        raise(SIGSEGV);
+    if (request_size == 4 && memcmp(request, "ping", 4) == 0) {
+        if (*reply_size < 4) { errno = EMSGSIZE; return -1; }
+        memcpy(reply, "pong", 4); *reply_size = 4; return 0;
+    }
+    errno = EINVAL; return -1;
+}
+static int test_echo_handler(uint32_t endpoint, uint64_t id, const void *request,
+    size_t request_size, void *reply, size_t *reply_size, void *context)
+{
+    (void)endpoint; (void)id; (void)context;
+    if (*reply_size < request_size) { errno = EMSGSIZE; return -1; }
+    memcpy(reply, request, request_size); *reply_size = request_size; return 0;
+}
+static int serve_mode(int argc, char **argv, int fault)
+{
+    char *end; unsigned long endpoint;
+    if (argc != 4) return 2;
+    errno = 0; endpoint = strtoul(argv[3], &end, 10);
+    if (errno != 0 || argv[3][0] == '\0' || *end != '\0' || endpoint == 0 || endpoint > UINT32_MAX) return 2;
+    return microx_service_serve(argv[2], (uint32_t)endpoint, fault ? fault_handler : test_echo_handler, NULL) == 0 ? 0 : 1;
+}
+static int wait_reply(const char *path, uint32_t endpoint, const void *request, size_t request_size, const void *expected, size_t expected_size)
+{
+    unsigned attempt;
+    for (attempt = 0; attempt < 300; attempt++) {
+        char reply[64]; size_t reply_size = sizeof(reply);
+        if (microx_call(path, endpoint, request, request_size, reply, &reply_size, 100) == 0) {
+            if (reply_size == expected_size && memcmp(reply, expected, expected_size) == 0) return 0;
+            errno = EPROTO; return -1;
+        }
+        if (errno != ENOENT && errno != ECONNREFUSED && errno != ETIMEDOUT && errno != ECONNRESET) return -1;
+        { struct timespec pause = { .tv_sec = 0, .tv_nsec = 10000000L }; nanosleep(&pause, NULL); }
+    }
+    errno = ETIMEDOUT; return -1;
+}
+static int test_service_crash_isolation(const char *self)
+{
+    char fault_path[100], stable_path[100];
+    char *fault_argv[5], *stable_argv[5];
+    struct microx_service_spec specs[2];
+    pid_t supervisor; int status; char reply[16]; size_t reply_size;
+    (void)snprintf(fault_path, sizeof(fault_path), "/tmp/microx-fault-%ld.sock", (long)getpid());
+    (void)snprintf(stable_path, sizeof(stable_path), "/tmp/microx-stable-%ld.sock", (long)getpid());
+    fault_argv[0]=(char *)self; fault_argv[1]="--serve-fault"; fault_argv[2]=fault_path; fault_argv[3]="8"; fault_argv[4]=NULL;
+    stable_argv[0]=(char *)self; stable_argv[1]="--serve-echo"; stable_argv[2]=stable_path; stable_argv[3]="9"; stable_argv[4]=NULL;
+    memset(specs, 0, sizeof(specs));
+    specs[0].name="fault-injection"; specs[0].socket_path=fault_path; specs[0].program=self; specs[0].argv=fault_argv; specs[0].endpoint=8; specs[0].restart_delay_ms=25; specs[0].max_restarts=5;
+    specs[1].name="stable-peer"; specs[1].socket_path=stable_path; specs[1].program=self; specs[1].argv=stable_argv; specs[1].endpoint=9; specs[1].restart_delay_ms=25; specs[1].max_restarts=5;
+    supervisor=fork(); if (supervisor < 0) return -1;
+    if (supervisor == 0) _exit(microx_supervisor_run(specs, 2) == 0 ? 0 : 1);
+    if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 || wait_reply(stable_path, 9, "hello", 5, "hello", 5) < 0) goto fail;
+    reply_size=sizeof(reply);
+    if (microx_call(fault_path, 8, "crash", 5, reply, &reply_size, 500) == 0) { errno=EPROTO; goto fail; }
+    if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 || wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 || kill(supervisor, 0) < 0) goto fail;
+    (void)kill(supervisor, SIGTERM);
+    if (waitpid(supervisor, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) { errno=ECHILD; return -1; }
+    return 0;
+fail:
+    (void)kill(supervisor, SIGTERM); (void)waitpid(supervisor, NULL, 0); return -1;
+}
 int main(int argc, char **argv)
 {
     const char *path = "/tmp/microx-ipc-test.sock";
@@ -41,6 +107,8 @@ int main(int argc, char **argv)
     pid_t child;
     int status;
     if (argc == 3 && strcmp(argv[1], "--crash") == 0) return crash_once(argv[2]);
+    if (argc > 1 && strcmp(argv[1], "--serve-fault") == 0) return serve_mode(argc, argv, 1);
+    if (argc > 1 && strcmp(argv[1], "--serve-echo") == 0) return serve_mode(argc, argv, 0);
     unlink(path);
     child = fork();
     if (child < 0) { perror("fork"); return 1; }
@@ -108,6 +176,7 @@ int main(int argc, char **argv)
             }
         }
     }
-    puts("microx IPC transport and supervisor tests passed");
+    if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }
+    puts("microx IPC transport and supervisor crash-isolation tests passed");
     return 0;
 }
