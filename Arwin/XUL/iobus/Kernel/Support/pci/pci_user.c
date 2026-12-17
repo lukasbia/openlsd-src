@@ -215,9 +215,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	if (bar_length == 0)
 		return (EINVAL);
 
-	error = device_busy(pcidev);
-	if (error != 0)
-		return (error);
+	/* Hold the NewBus device alive until this file releases the lease. */
+	device_busy(pcidev);
 	lease = malloc(sizeof(*lease), M_DEVBUF, M_WAITOK | M_ZERO);
 	lease->dev = pcidev;
 	lease->type = PCI_BAR_MEM(pm->pm_value) ?
@@ -1210,88 +1209,6 @@ pci_bar_mmap(device_t pcidev, struct pci_bar_mmap *pbm)
 
 out:
 	sglist_free(sg);
-	return (error);
-}
-
-static int
-pci_bar_io(device_t pcidev, struct pci_bar_ioreq *pbi)
-{
-	struct pci_map *pm;
-	struct resource *res;
-	uint32_t offset, width;
-	int bar, error, type;
-
-	if (pbi->pbi_op != PCIBARIO_READ &&
-	    pbi->pbi_op != PCIBARIO_WRITE)
-		return (EINVAL);
-
-	bar = PCIR_BAR(pbi->pbi_bar);
-	pm = pci_find_bar(pcidev, bar);
-	if (pm == NULL)
-		return (EINVAL);
-
-	offset = pbi->pbi_offset;
-	width = pbi->pbi_width;
-
-	if (offset + width < offset ||
-	    ((pci_addr_t)1 << pm->pm_size) < offset + width)
-		return (EINVAL);
-
-	type = PCI_BAR_MEM(pm->pm_value) ? SYS_RES_MEMORY : SYS_RES_IOPORT;
-
-	/*
-	 * This will fail if a driver has allocated the resource.  This could be
-	 * worked around by detecting that case and using bus_map_resource() to
-	 * populate the handle, but so far this is not needed.
-	 */
-	res = bus_alloc_resource_any(pcidev, type, &bar, RF_ACTIVE);
-	if (res == NULL)
-		return (ENOENT);
-
-	error = 0;
-	switch (pbi->pbi_op) {
-	case PCIBARIO_READ:
-		switch (pbi->pbi_width) {
-		case 1:
-			pbi->pbi_value = bus_read_1(res, offset);
-			break;
-		case 2:
-			pbi->pbi_value = bus_read_2(res, offset);
-			break;
-		case 4:
-			pbi->pbi_value = bus_read_4(res, offset);
-			break;
-		case 8:
-			pbi->pbi_value = bus_read_8(res, offset);
-			break;
-		default:
-			error = EINVAL;
-			break;
-		}
-		break;
-	case PCIBARIO_WRITE:
-		switch (pbi->pbi_width) {
-		case 1:
-			bus_write_1(res, offset, pbi->pbi_value);
-			break;
-		case 2:
-			bus_write_2(res, offset, pbi->pbi_value);
-			break;
-		case 4:
-			bus_write_4(res, offset, pbi->pbi_value);
-			break;
-		case 8:
-			bus_write_8(res, offset, pbi->pbi_value);
-			break;
-		default:
-			error = EINVAL;
-			break;
-		}
-		break;
-	}
-
-	bus_release_resource(pcidev, type, bar, res);
-
 	return (error);
 }
 
