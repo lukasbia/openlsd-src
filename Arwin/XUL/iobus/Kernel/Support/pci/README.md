@@ -85,8 +85,9 @@ Leases are disabled by default. An administrator must explicitly set
 ## Crash-safe driver descriptor handoff
 
 Use `iobus_pci_driver_exec` to launch each driver service. The supervisor
-starts this small launcher as root. Its arguments include the target UID/GID,
-PCI domain/bus/device/function, allowed BAR mask, and driver executable. It
+starts this small launcher as root. Its arguments include decimal target UID/GID, decimal PCI
+domain/bus/device/function, a decimal BAR mask (bit N permits BAR N), and
+the absolute driver executable path. It
 opens `/dev/pci`, verifies the device node, binds the open file to that BDF,
 UID, and BAR mask with `PCIOCUSERBIND`, places the descriptor at FD 3, clears
 close-on-exec, then restricts the ioctl allowlist to `PCIOCGETCONF`,
