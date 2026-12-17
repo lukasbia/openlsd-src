@@ -90,10 +90,28 @@ iowifi7090_pci_detach(device_t dev)
 	return (0);
 }
 
+static int
+iowifi7090_pci_suspend(device_t dev)
+{
+	struct IOWifi7090PCISoftc *sc = device_get_softc(dev);
+
+	return (IOWifi7090Suspend(sc->instance));
+}
+
+static int
+iowifi7090_pci_resume(device_t dev)
+{
+	struct IOWifi7090PCISoftc *sc = device_get_softc(dev);
+
+	return (IOWifi7090Resume(sc->instance));
+}
+
 static device_method_t iowifi7090_pci_methods[] = {
 	DEVMETHOD(device_probe, iowifi7090_pci_probe),
 	DEVMETHOD(device_attach, iowifi7090_pci_attach),
 	DEVMETHOD(device_detach, iowifi7090_pci_detach),
+	DEVMETHOD(device_suspend, iowifi7090_pci_suspend),
+	DEVMETHOD(device_resume, iowifi7090_pci_resume),
 	DEVMETHOD_END
 };
 
