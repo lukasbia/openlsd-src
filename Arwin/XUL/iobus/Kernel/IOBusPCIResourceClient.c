@@ -25,6 +25,92 @@ valid_width(uint32_t width)
 }
 
 int
+IOBusPCIResourceEnumerate(int pci_fd, struct pci_conf *records,
+    size_t capacity, uint32_t offset, uint32_t generation, size_t *count,
+    uint32_t *next_offset, uint32_t *next_generation, int *done)
+{
+    struct pci_conf_io request;
+    int flags;
+
+    if (pci_fd < 0 || records == NULL || capacity == 0 ||
+        capacity > 128 || count == NULL || next_offset == NULL ||
+        next_generation == NULL || done == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+    flags = fcntl(pci_fd, F_GETFL);
+    if (flags < 0)
+        return -1;
+    if ((flags & O_ACCMODE) != O_RDWR) {
+        errno = EBADF;
+        return -1;
+    }
+    memset(&request, 0, sizeof(request));
+    request.match_buf_len = (uint32_t)(capacity * sizeof(records[0]));
+    request.matches = records;
+    request.offset = offset;
+    request.generation = generation;
+    if (ioctl(pci_fd, PCIOCGETCONF, &request) < 0)
+        return -1;
+    if (request.status == PCI_GETCONF_LIST_CHANGED) {
+        errno = EAGAIN;
+        return -1;
+    }
+    if (request.status == PCI_GETCONF_ERROR) {
+        errno = EIO;
+        return -1;
+    }
+    if (request.status != PCI_GETCONF_MORE_DEVS &&
+        request.status != PCI_GETCONF_LAST_DEVICE) {
+        errno = EPROTO;
+        return -1;
+    }
+    if (request.num_matches > capacity) {
+        errno = EPROTO;
+        return -1;
+    }
+    *count = request.num_matches;
+    *next_offset = request.offset;
+    *next_generation = request.generation;
+    *done = request.status == PCI_GETCONF_LAST_DEVICE;
+    return 0;
+}
+
+int
+IOBusPCIResourceReadConfig(int pci_fd, uint32_t domain, uint8_t bus,
+    uint8_t device, uint8_t function, uint16_t reg, uint8_t width,
+    uint32_t *value)
+{
+    struct pci_io request;
+    int flags;
+
+    if (pci_fd < 0 || value == NULL || device > 31 || function > 7 ||
+        (width != 1 && width != 2 && width != 4) ||
+        (reg & (width - 1)) != 0 || reg + width > 256) {
+        errno = EINVAL;
+        return -1;
+    }
+    flags = fcntl(pci_fd, F_GETFL);
+    if (flags < 0)
+        return -1;
+    if ((flags & O_ACCMODE) != O_RDWR) {
+        errno = EBADF;
+        return -1;
+    }
+    memset(&request, 0, sizeof(request));
+    request.pi_sel.pc_domain = domain;
+    request.pi_sel.pc_bus = bus;
+    request.pi_sel.pc_dev = device;
+    request.pi_sel.pc_func = function;
+    request.pi_reg = reg;
+    request.pi_width = width;
+    if (ioctl(pci_fd, PCIOCREAD, &request) < 0)
+        return -1;
+    *value = request.pi_data;
+    return 0;
+}
+
+int
 IOBusPCIResourceOpenFD(struct IOBusPCIResource *resource, int pci_fd,
     uint32_t domain, uint8_t bus, uint8_t device, uint8_t function,
     uint32_t bar, uint32_t access, uint64_t *length)
