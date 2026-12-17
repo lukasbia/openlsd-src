@@ -6,11 +6,15 @@ chipset-specific backends.
 ## Driver architecture
 
 - `IOWifi7090Driver.c` and `.h` provide vendor-family recognition, the
-  synchronized backend registry, device descriptors, and common lifecycle
-  dispatch.
+  synchronized backend registry, device descriptors, and attach/detach/
+  suspend/resume dispatch.
 - `IOWifi7090PCIDriver.c` and `IOWifi7090USBDriver.c` enumerate supported
   devices and delegate exact chipset matching and hardware operations.
-- Chipset backends adapt existing device engines to the I/O Bus lifecycle.
+- Chipset backends adapt existing device engines to the I/O Bus attach and
+  power-management lifecycle. Packet transmission and channel control still
+  run through the imported chipset engines and net80211; the generic I/O Bus
+  start/stop/transmit/set-channel callbacks are not implemented by the
+  current backends and return `EOPNOTSUPP`.
 
 ## Implemented chipset backends
 
