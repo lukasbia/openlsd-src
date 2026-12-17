@@ -8,6 +8,9 @@
 include GENERIC
 ident OPENLSD
 
+# Compile ARM64 SMMU/IOMMU and its busdma integration for isolated device DMA.
+options IOMMU
+
 # USB HID mouse; USB HID keyboard is enabled by std.dev.
 device ums
 device iowifi
