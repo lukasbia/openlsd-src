@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 OpenLSD contributors.
  *
- * User-space wrapper for per-open PCI BAR leases. The caller must have
- * permission to open the configured PCI device node read/write.
+ * User-space wrapper for per-open PCI BAR leases. Driver services normally
+ * use the inherited descriptor supplied by iobus_pci_driver_exec.
  */
 #ifndef IOBUS_PCI_RESOURCE_CLIENT_H
 #define IOBUS_PCI_RESOURCE_CLIENT_H
