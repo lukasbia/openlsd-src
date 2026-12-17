@@ -17,3 +17,6 @@ int iwm_iowifi_attach(device_t);
 int iwm_iowifi_detach(device_t);
 
 #endif
+
+int iwm_iowifi_suspend(device_t);
+int iwm_iowifi_resume(device_t);
