@@ -691,6 +691,8 @@ pci_user_access_bar(struct pci_user_file *file,
 	struct pci_user_bar_lease *lease;
 	uint64_t end;
 
+	if (!pci_user_lease_enable)
+		return (EPERM);
 	lease = pci_user_find_bar_lease(file, request->pubi_lease_id);
 	if (lease == NULL)
 		return (ENOENT);
