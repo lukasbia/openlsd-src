@@ -78,6 +78,12 @@ static int serve_mode(int argc, char **argv, int fault)
             sa.sa_handler = worker_stop;
             sigemptyset(&sa.sa_mask);
             if (sigaction(SIGTERM, &sa, NULL) < 0) _exit(2);
+            {
+                int fd = open(worker_marker, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+                if (fd < 0) _exit(2);
+                (void)write(fd, "ready", 5);
+                (void)close(fd);
+            }
             for (;;) pause();
         }
     }
@@ -114,7 +120,17 @@ static int test_service_crash_isolation(const char *self)
     specs[1].name="stable-peer"; specs[1].socket_path=stable_path; specs[1].program=self; specs[1].argv=stable_argv; specs[1].endpoint=9; specs[1].restart_delay_ms=25; specs[1].max_restarts=5;
     supervisor=fork(); if (supervisor < 0) return -1;
     if (supervisor == 0) _exit(microx_supervisor_run(specs, 2) == 0 ? 0 : 1);
-    if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 || wait_reply(stable_path, 9, "hello", 5, "hello", 5) < 0) goto fail;
+    if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 ||
+        wait_reply(stable_path, 9, "hello", 5, "hello", 5) < 0)
+        goto fail;
+    {
+        unsigned attempt;
+        for (attempt = 0; attempt < 100 && access(worker_path, F_OK) < 0; attempt++) {
+            struct timespec pause = { .tv_sec = 0, .tv_nsec = 10000000L };
+            nanosleep(&pause, NULL);
+        }
+        if (access(worker_path, F_OK) < 0) { errno = ETIMEDOUT; goto fail; }
+    }
     reply_size=sizeof(reply);
     if (microx_call(fault_path, 8, "crash", 5, reply, &reply_size, 500) == 0) { errno=EPROTO; goto fail; }
     if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 || wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 || kill(supervisor, 0) < 0) goto fail;
