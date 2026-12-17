@@ -9,8 +9,8 @@
 extern "C" {
 #endif
 
-struct IDSRegistryEntry;
-typedef struct IDSRegistryEntry IORegistryEntry;
+struct IDSIORegistryEntry;
+typedef struct IDSIORegistryEntry IORegistryEntry;
 
 const char *IORegistryEntryGetName(const IORegistryEntry *entry);
 IORegistryEntry *IORegistryEntryGetParent(const IORegistryEntry *entry);
