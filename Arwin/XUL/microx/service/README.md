@@ -28,17 +28,19 @@ terminated.
 ## PCI BAR resource leases
 
 The FreeBSD kernel provides per-open BAR leases. Only PCIe functions with
-supported Function Level Reset (FLR) can be leased. The kernel resets a
-function before its first BAR lease and after its final BAR lease, disables
-bus mastering, masks
+supported Function Level Reset (FLR) can be delegated. The privileged bind
+operation quiesces and resets a function before handing its descriptor to an
+unprivileged service; final BAR-lease release resets it again. The kernel
+disables bus mastering, masks
 INTx/MSI/MSI-X, verifies those controls by reading PCI configuration space
 back, and pins the NewBus device for the bound descriptor and each active lease. A failed
 configuration read-back or reset aborts the handoff. If reset or resource
 release fails, all outstanding BAR leases for that function are invalidated
 and their resources and device busy references are retained on a kernel
 quarantine list rather than returning potentially stale state to a kernel
-driver. The quarantine is intentionally fail-closed and currently requires
-reboot for recovery.
+driver. A failed reset during descriptor binding also leaves the device
+pinned in quarantine and prevents the service from starting. The quarantine
+is intentionally fail-closed and currently requires reboot for recovery.
 
 Enable leases explicitly as administrator with
 `sysctl hw.pci.user_lease_enable=1`. They are disabled by default. Setting
