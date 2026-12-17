@@ -12,6 +12,14 @@ ident OPENLSD
 device ums
 device iowifi
 
+# 802.11 protocol stack required by I/O Bus wireless drivers.
+device wlan
+device wlan_wep
+device wlan_tkip
+device wlan_ccmp
+device wlan_gcmp
+device wlan_amrr
+
 # Storage controllers and media
 nodevice ahci, scbus, da, cd, pass, nvme, nvd, umass
 nodevice mmc, mmcsd, sdhci, sdhci_xenon, dwmmc, dwmmc_altera, dwmmc_hisi
