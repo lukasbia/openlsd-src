@@ -390,7 +390,7 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 	struct pci_map *pm;
 	device_t pcidev;
 	uid_t target_uid;
-	int bar;
+	int bar, error;
 
 	if (!pci_user_lease_enable)
 		return (EPERM);
@@ -431,8 +431,9 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 			return (EBUSY);
 	}
 
-	if (device_busy(pcidev) != 0)
-		return (EBUSY);
+	error = device_busy(pcidev);
+	if (error != 0)
+		return (error);
 	file->bound_uid = target_uid;
 	file->bound_sel = request->pub_sel;
 	file->bound_dev = pcidev;
