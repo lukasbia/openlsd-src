@@ -25,13 +25,7 @@ nodevice virtio_blk, virtio_scsi
 nodevice mdio, iflib, em, igc, ix, ixv, ixl, iavf, ice, vmx, axp, aq, bxe, rge, ti
 nodevice mlx5, mlxfw, mlx5en, miibus, ae, age, alc, ale, bce, bfe, bge, cas, dc, et
 nodevice fxp, gem, jme, lge, msk, nfe, nge, re, rl, sge, sis, sk, ste, stge, vge, vr, xl
-# 802.11 protocol stack required by I/O Bus wireless drivers.
-device wlan
-device wlan_wep
-device wlan_tkip
-device wlan_ccmp
-device wlan_gcmp
-device wlan_amrr
+# GENERIC already provides the 802.11 protocol stack for I/O Bus drivers.
 nodevice ath, ath_hal, ath_rate_sample, ipw, iwi, iwn, malo, mwl, ral, wpi
 # Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
 nodevice iwm, rtwn, rtwn_pci, rtwn_usb, rsu, rum, run, uath, upgt, ural, urtw, zyd
