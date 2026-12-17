@@ -239,7 +239,7 @@ int main(int argc, char **argv)
     kill(child, SIGTERM);
     if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
         WEXITSTATUS(status) != 0) {
-        fprintf(stderr, "service did not shut down cleanly\\n");
+        fprintf(stderr, "service did not shut down cleanly\n");
         return 1;
     }
     {
