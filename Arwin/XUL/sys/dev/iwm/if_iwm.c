@@ -7211,3 +7211,15 @@ iwm_iowifi_detach(device_t dev)
 {
 	return (iwm_detach(dev));
 }
+
+int
+iwm_iowifi_suspend(device_t dev)
+{
+	return (iwm_suspend(dev));
+}
+
+int
+iwm_iowifi_resume(device_t dev)
+{
+	return (iwm_resume(dev));
+}
