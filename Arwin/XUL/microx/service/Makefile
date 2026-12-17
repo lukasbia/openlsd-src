@@ -7,7 +7,7 @@ INCLUDEDIR ?= $(PREFIX)/include
 
 all: libmicrox_service.a microx_supervisord iobus_pci_client
 ifeq ($(shell uname -s),FreeBSD)
-all: iobus_pci_broker libiobus_pci_resource.a
+all: iobus_pci_broker libiobus_pci_resource.a iobus_pci_driver_exec
 endif
 
 example_echo_service: example_echo_service.c microx_service.c microx_service.h
@@ -37,6 +37,9 @@ iobus_pci_resource_client.o: ../../iobus/Kernel/IOBusPCIResourceClient.c ../../i
 libiobus_pci_resource.a: iobus_pci_resource_client.o
 	$(AR) rcs $@ $^
 
+iobus_pci_driver_exec: ../../iobus/Kernel/Support/pci/iobus_pci_driver_exec.c
+	$(CC) $(CFLAGS) ../../iobus/Kernel/Support/pci/iobus_pci_driver_exec.c -o $@
+
 test_iobus_pci_protocol: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_protocol.c iobus_pci_protocol.o
 	$(CC) $(CFLAGS) -I../../iobus/Kernel ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_protocol.c iobus_pci_protocol.o -o $@
 
@@ -57,9 +60,10 @@ install: all
 	install -m 0755 microx_supervisord $(DESTDIR)$(PREFIX)/sbin/
 	install -m 0755 iobus_pci_client $(DESTDIR)$(PREFIX)/sbin/
 	if [ -f iobus_pci_broker ]; then install -m 0755 iobus_pci_broker $(DESTDIR)$(PREFIX)/sbin/; fi
+	if [ -f iobus_pci_driver_exec ]; then install -m 0755 iobus_pci_driver_exec $(DESTDIR)$(PREFIX)/sbin/; fi
 	install -m 0644 services.conf.example $(DESTDIR)/etc/microx/
 
 clean:
-	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service test_iobus_pci_protocol iobus_pci_protocol.o iobus_pci_client iobus_pci_broker iobus_pci_resource_client.o libiobus_pci_resource.a example_echo_service
+	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service test_iobus_pci_protocol iobus_pci_protocol.o iobus_pci_client iobus_pci_broker iobus_pci_driver_exec iobus_pci_resource_client.o libiobus_pci_resource.a example_echo_service
 
 .PHONY: all test install clean
