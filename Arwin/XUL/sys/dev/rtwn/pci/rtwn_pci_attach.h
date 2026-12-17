@@ -52,7 +52,7 @@ rtwn_pci_attach_private(struct rtwn_pci_softc *pc, int chip)
 	rtwn_chip_pci_attach[chip](pc);
 }
 
-/* I/O Bus backend entry points; legacy standalone rtwn_pci module is not used. */
+/* I/O Bus hooks; the legacy standalone rtwn_pci module is disabled. */
 int	rtwn_pci_iowifi_probe(device_t);
 int	rtwn_pci_iowifi_attach(device_t);
 int	rtwn_pci_iowifi_detach(device_t);
