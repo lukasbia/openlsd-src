@@ -390,7 +390,7 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 	struct pci_map *pm;
 	device_t pcidev;
 	uid_t target_uid;
-	int bar, error;
+	int bar;
 
 	if (!pci_user_lease_enable)
 		return (EPERM);
@@ -433,9 +433,7 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 			return (EBUSY);
 	}
 
-	error = device_busy(pcidev);
-	if (error != 0)
-		return (error);
+	device_busy(pcidev);
 	file->bound_uid = target_uid;
 	file->bound_sel = request->pub_sel;
 	file->bound_dev = pcidev;
@@ -610,11 +608,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	lease->flags = request->pul_flags;
 
 	/* Hold the NewBus device alive until this file releases the lease. */
-	error = device_busy(pcidev);
-	if (error != 0) {
-		free(lease, M_DEVBUF);
-		return (error);
-	}
+	device_busy(pcidev);
 	error = pci_user_reset_device(pcidev);
 	if (error != 0) {
 		device_printf(pcidev,
