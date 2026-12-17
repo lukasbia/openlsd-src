@@ -12,6 +12,7 @@
 #include "opt_iwm.h"
 
 #include <sys/param.h>
+#include <sys/systm.h>
 #include <sys/bus.h>
 #include <sys/errno.h>
 #include <sys/kernel.h>
@@ -20,6 +21,7 @@
 
 #include <dev/pci/pcivar.h>
 
+#include <sys/callout.h>
 #include <sys/conf.h>
 #include <sys/endian.h>
 #include <sys/firmware.h>
