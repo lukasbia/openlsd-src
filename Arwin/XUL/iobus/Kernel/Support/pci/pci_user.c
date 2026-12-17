@@ -256,7 +256,7 @@ pci_user_file_dtor(void *arg)
 		lease->in_file = false;
 		if (pci_user_release_bar_lease(lease) != 0) {
 			device_printf(lease->dev,
-			    "failed to release user PCI BAR lease; device quarantined\\n");
+			    "failed to release user PCI BAR lease; device quarantined\n");
 			/*
 			 * A failed reset makes every outstanding BAR lease for this
 			 * function unsafe.  Quarantine them together and invalidate
@@ -2034,7 +2034,7 @@ getconfexit:
 		error = pci_user_release_bar_lease(held_lease);
 		if (error != 0) {
 			device_printf(held_lease->dev,
-			    "failed to release user PCI BAR lease; device quarantined\\n");
+			    "failed to release user PCI BAR lease; device quarantined\n");
 			if (held_lease->active)
 				pci_user_quarantine_device_leases(held_lease->dev);
 			else
