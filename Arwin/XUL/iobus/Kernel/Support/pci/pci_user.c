@@ -409,6 +409,8 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 	    request->pub_sel.pc_func);
 	if (pcidev == NULL)
 		return (ENODEV);
+	if (file->policy_bound && pcidev != file->bound_dev)
+		return (ENODEV);
 	if (device_is_attached(pcidev) ||
 	    pci_user_device_quarantined(pcidev) ||
 	    pci_user_device_has_active_lease(pcidev))
@@ -1838,8 +1840,9 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 			}
 
 			if (user_file != NULL && user_file->policy_bound &&
+			    (dinfo->cfg.dev != user_file->bound_dev ||
 			    !pci_user_same_sel(&user_file->bound_sel,
-			    &dinfo->conf.pc_sel))
+			    &dinfo->conf.pc_sel)))
 				continue;
 			if (pattern_buf == NULL ||
 			    pci_conf_match(cmd, pattern_buf, num_patterns,
@@ -1941,6 +1944,12 @@ getconfexit:
 			pcidev = pci_find_dbsf(io->pi_sel.pc_domain,
 			    io->pi_sel.pc_bus, io->pi_sel.pc_dev,
 			    io->pi_sel.pc_func);
+			if (pcidev != NULL && cmd == PCIOCREAD &&
+			    user_file->policy_bound &&
+			    pcidev != user_file->bound_dev) {
+				error = ENODEV;
+				break;
+			}
 			if (pcidev) {
 #ifdef PRE7_COMPAT
 				if (cmd == PCIOCWRITE || cmd == PCIOCWRITE_FREEBSD6)
