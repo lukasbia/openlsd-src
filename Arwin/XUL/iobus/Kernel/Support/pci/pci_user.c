@@ -131,6 +131,8 @@ struct cdevsw pcicdev = {
 	.d_name =	"pci",
 };
 
+extern int pci_user_lease_enable;
+
 static void pci_user_quiesce_device(device_t dev);
 
 struct pci_user_bar_lease {
@@ -254,6 +256,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	pci_addr_t bar_length;
 	int bar;
 
+	if (!pci_user_lease_enable)
+		return (EPERM);
 	if (file->lease_count >= PCI_USER_MAX_LEASES)
 		return (ENOSPC);
 	if (request->pul_bar >= 6 ||
