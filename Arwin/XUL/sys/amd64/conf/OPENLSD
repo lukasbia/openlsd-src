@@ -19,13 +19,16 @@ device wlan_ccmp
 device wlan_gcmp
 device wlan_amrr
 
-# I/O Bus owns Realtek PCIe WLAN through the RTWN chipset engine.
+# Compile imported chipset engines and transport glue as I/O Bus backends.
+# Legacy standalone PCI/USB WLAN driver registration is not enabled here.
 device rtwn
 device rtwn_pci
 device rtwn_usb
 device rtwnfw
 device iwm
 device iwmfw
+device ath
+device ath_rate_sample
 
 # Storage controllers and peripherals
 nodevice fdc, ahci, ata, mvs, siis
@@ -43,7 +46,8 @@ nodevice mlx5, mlxfw, mlx5en, miibus, ae, age, alc, ale, bce, bfe, bge, cas, dc,
 nodevice fxp, gem, jme, lge, msk, nfe, nge, re, rl, sge, sis, sk, ste, stge, vge, vr, xl
 # Disable legacy standalone WLAN drivers; I/O Bus owns the selected devices.
 nodevice ipw, iwi, iwn, malo, mwl, ral, wpi
-# Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
+# Exclude unrelated legacy WLAN drivers; selected chipset engines above are
+# built only as I/O Bus backends, not as standalone bus drivers.
 nodevice rsu, rum, run, uath, upgt, ural, urtw, zyd
 nodevice netmap
 
