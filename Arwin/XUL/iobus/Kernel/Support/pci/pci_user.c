@@ -1802,6 +1802,11 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 		     dinfo = STAILQ_NEXT(dinfo, pci_links), i++) {
 			if (i < cio->offset)
 				continue;
+			if (user_file != NULL && user_file->policy_bound &&
+			    (dinfo->cfg.dev != user_file->bound_dev ||
+			    !pci_user_same_sel(&user_file->bound_sel,
+			    &dinfo->conf.pc_sel)))
+				continue;
 
 			/* Populate pd_name and pd_unit */
 			name = NULL;
@@ -1850,11 +1855,6 @@ pci_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag, struct thread *t
 				}
 			}
 
-			if (user_file != NULL && user_file->policy_bound &&
-			    (dinfo->cfg.dev != user_file->bound_dev ||
-			    !pci_user_same_sel(&user_file->bound_sel,
-			    &dinfo->conf.pc_sel)))
-				continue;
 			if (pattern_buf == NULL ||
 			    pci_conf_match(cmd, pattern_buf, num_patterns,
 			    &dinfo->conf) == 0) {
