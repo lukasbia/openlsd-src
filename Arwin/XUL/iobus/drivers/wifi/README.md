@@ -45,8 +45,7 @@ is no SDIO Wi-Fi backend yet.
 
 These are PHY capability classifiers, not chipset implementations. Hardware
 support still depends on a registered chipset backend and its device table.
-The scan layer must parse the advertised capabilities and invoke matchers in
-descending order: be, ax-6E, ax, then ac/legacy.
+The net80211 station scan cache now parses beacon/probe-response IEs, classifies the advertised PHY and security, stores those values with each scan entry, and exports them through the scan-results ioctl. `ifconfig wlan0 list scan` displays the detected generation, band, security protocol, and an `[INSECURE]` marker for open/WEP/WPA networks. Matchers run in descending order: be, ax-6E, ax, then ac/legacy.
 
 ## Wireless security service
 
