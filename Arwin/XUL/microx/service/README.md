@@ -43,8 +43,12 @@ Enable leases explicitly as administrator with
 
 Use `iobus_pci_driver_exec` to launch each isolated driver. Configure the
 supervisor entry with UID/GID `- -` so it starts the launcher as root. The
-launcher opens `/dev/pci`, places the descriptor at FD 3, sets
-`IOBUS_PCI_FD=3`, drops supplementary groups/GID/UID, and execs the driver.
+launcher opens `/dev/pci`, places the descriptor at FD 3, limits its
+ioctl allowlist to PCI discovery, config reads, and leased BAR operations,
+closes unrelated descriptors, clears the inherited environment and all
+supplementary groups, drops GID/UID, and execs the driver with only
+`IOBUS_PCI_FD=3` added back. Raw config writes and legacy BAR mapping ioctls
+are not delegated.
 The driver calls `IOBusPCIResourceOpenFD()` to acquire a BAR lease. The
 resource library also exposes `IOBusPCIResourceEnumerate()` and
 `IOBusPCIResourceReadConfig()` on the inherited descriptor, so driver code
@@ -131,7 +135,10 @@ value, protocol version, message type, endpoint, request ID, status, and payload
 length. Integers are serialized in network byte order. The transport rejects
 unknown versions and types, mismatched endpoints and request IDs, truncated
 frames, and payloads larger than 64 KiB. Each request uses a new local socket
-connection; the service handles requests serially.
+connection; the service handles requests serially. Client sends are bounded by
+the caller's timeout, and server replies use nonblocking sends with a five
+second deadline so a peer that stops reading cannot indefinitely block the
+service loop.
 
 ## Supervision and security boundary
 
