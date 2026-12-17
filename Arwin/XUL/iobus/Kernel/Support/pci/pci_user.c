@@ -314,7 +314,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	error = pci_user_reset_device(pcidev);
 	if (error != 0) {
 		device_printf(pcidev,
-		    "unable to reset device for user BAR lease; device pinned\\n");
+		    "unable to reset device for user BAR lease; device pinned\n");
 		/* Keep the busy reference: unsafe hardware must not be rebound. */
 		return (error);
 	}
