@@ -254,9 +254,11 @@ pci_user_reset_device(device_t dev)
 	uint16_t status;
 
 	/*
-	 * First wait for normal transaction drain. If that times out, force
-	 * FLR only after disabling bus mastering and interrupt generation.
+	 * Quiesce DMA and interrupt generation before attempting any reset.
+	 * If normal transaction drain times out, force FLR only after this
+	 * initial quiesce has taken effect.
 	 */
+	pci_user_quiesce_device(dev);
 	if (!pcie_flr(dev, 1000, false)) {
 		pci_user_quiesce_device(dev);
 		if (!pcie_flr(dev, 1000, true))
