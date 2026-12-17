@@ -37,36 +37,35 @@ potentially stale state to a kernel driver.
 Enable leases explicitly as administrator with
 `sysctl hw.pci.user_lease_enable=1`. They are disabled by default.
 
-Use `iobus_pci_driver_exec` to launch each isolated driver. Configure that
-service with UID/GID `- -` so the supervisor starts the launcher as root. The
-launcher opens `/dev/pci`, puts the descriptor at FD 3, sets
+Use `iobus_pci_driver_exec` to launch each isolated driver. Configure the
+supervisor entry with UID/GID `- -` so it starts the launcher as root. The
+launcher opens `/dev/pci`, places the descriptor at FD 3, sets
 `IOBUS_PCI_FD=3`, drops supplementary groups/GID/UID, and execs the driver.
-The driver calls `IOBusPCIResourceOpenFD()` from
-`IOBusPCIResourceClient.h` to acquire a BAR lease. The kernel ties leases to
-the inherited open-file description, so when the driver process and its
-workers exit, the final descriptor close triggers lease cleanup. The driver
+The driver calls `IOBusPCIResourceOpenFD()` to acquire a BAR lease. The
+resource library also exposes `IOBusPCIResourceEnumerate()` and
+`IOBusPCIResourceReadConfig()` on the inherited descriptor, so driver code
+does not need a separate discovery broker.
+
+The kernel ties leases to the inherited open-file description. Resource
+handles duplicate that description; when the driver process and its workers
+exit, the final descriptor close triggers kernel lease cleanup. The driver
 does not receive a raw BAR mapping and does not need direct `/dev/pci`
 permissions.
 
-The optional `iobus_pci_broker` remains a separate discovery service for PCI
-enumeration and bounded configuration reads only. It does not own BAR leases.
-Use a private socket path and a distinct non-root UID/GID for each driver and
-its matching discovery broker, because MicroX authenticates peers by
-effective UID.
+The optional `iobus_pci_broker` remains available for diagnostics and
+non-driver discovery clients. It exposes PCI enumeration and bounded
+configuration reads only; it does not own BAR leases.
 
-Example supervisor records (replace the paths, UIDs, GIDs, and driver program):
+Example supervisor record (replace the UID/GID, paths, and driver program):
 
 ```text
-iobus-pci-intel 1337 /var/run/iobus/intel/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/intel/pci.sock 1337 1101 1101
 intel-wifi 2101 /var/run/microx/intel/endpoint.sock - - /usr/local/sbin/iobus_pci_driver_exec 1101 1101 /usr/local/libexec/openlsd/intel-wifi-service /var/run/microx/intel/endpoint.sock 2101
 ```
 
-The driver can use `IOBusPCIBrokerEnumerate()` and
-`IOBusPCIBrokerReadConfig()` against its matching discovery socket, and
-`IOBusPCIResourceOpenFD()`, `IOBusPCIResourceRead()`,
-`IOBusPCIResourceWrite()`, and `IOBusPCIResourceClose()` for its own BAR.
-Do not use a broker-held lease: a broker outlives a crashed driver and would
-keep its open-file lease alive.
+Use a distinct non-root UID/GID for each driver service. The supervisor
+configuration remains root-owned. The driver may also expose its own MicroX
+service endpoint; unrelated services must not share its UID because the
+current IPC peer check authenticates by effective UID.
 
 This is not yet a complete hardware-driver framework. It provides no DMA
 buffers or IOMMU domains, no user-space interrupt/MSI/MSI-X delivery, and no
