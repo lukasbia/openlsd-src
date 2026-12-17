@@ -32,7 +32,7 @@ supported Function Level Reset (FLR) can be leased. The kernel resets a
 function before its first BAR lease and after its final BAR lease, disables
 bus mastering, masks
 INTx/MSI/MSI-X, verifies those controls by reading PCI configuration space
-back, and pins the NewBus device while the lease is active. A failed
+back, and pins the NewBus device for the bound descriptor and each active lease. A failed
 configuration read-back or reset aborts the handoff. If reset or resource
 release fails, all outstanding BAR leases for that function are invalidated
 and their resources and device busy references are retained on a kernel
