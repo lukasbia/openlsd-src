@@ -6515,6 +6515,7 @@ iwm_attach(device_t dev)
 	int error;
 	int txq_i, i;
 
+	bzero(sc, sizeof(*sc));
 	sc->sc_dev = dev;
 	sc->sc_attached = 1;
 	IWM_LOCK_INIT(sc);
