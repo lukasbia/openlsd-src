@@ -8,6 +8,9 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include "opt_wlan.h"
+#include "opt_iwm.h"
+
 #include <sys/param.h>
 #include <sys/bus.h>
 #include <sys/errno.h>
@@ -16,6 +19,41 @@
 #include <sys/systm.h>
 
 #include <dev/pci/pcivar.h>
+
+#include <sys/conf.h>
+#include <sys/endian.h>
+#include <sys/firmware.h>
+#include <sys/malloc.h>
+#include <sys/mbuf.h>
+#include <sys/mutex.h>
+#include <sys/proc.h>
+#include <sys/queue.h>
+#include <sys/rman.h>
+#include <sys/socket.h>
+#include <sys/sockio.h>
+#include <sys/sysctl.h>
+#include <sys/taskqueue.h>
+#include <machine/bus.h>
+#include <machine/endian.h>
+#include <machine/resource.h>
+#include <dev/pci/pcireg.h>
+#include <net/bpf.h>
+#include <net/if.h>
+#include <net/if_var.h>
+#include <net/if_arp.h>
+#include <net/if_dl.h>
+#include <net/if_media.h>
+#include <net/if_types.h>
+#include <netinet/in.h>
+#include <netinet/in_systm.h>
+#include <netinet/if_ether.h>
+#include <netinet/ip.h>
+#include <net80211/ieee80211_var.h>
+#include <net80211/ieee80211_regdomain.h>
+#include <net80211/ieee80211_ratectl.h>
+#include <net80211/ieee80211_radiotap.h>
+#include <dev/iwm/if_iwmreg.h>
+#include <dev/rtwn/if_rtwnreg.h>
 
 #include <dev/iwm/if_iwmvar.h>
 #include <dev/rtwn/if_rtwnvar.h>
