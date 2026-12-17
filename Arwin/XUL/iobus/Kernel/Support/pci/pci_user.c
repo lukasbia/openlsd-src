@@ -192,7 +192,7 @@ sysctl_pci_user_quarantine_count(SYSCTL_HANDLER_ARGS)
 SYSCTL_PROC(_hw_pci, OID_AUTO, user_lease_quarantine_count,
     CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, NULL, 0,
     sysctl_pci_user_quarantine_count, "IU",
-    "Number of PCI BAR leases retained after failed reset or rollback");
+    "Number of PCI quarantine records retained after failed reset or rollback");
 
 struct pci_user_file {
 	TAILQ_ENTRY(pci_user_file) bound_link;
@@ -204,6 +204,7 @@ struct pci_user_file {
 	uint32_t bound_bar_mask;
 	bool policy_bound;
 	bool bound_busy;
+	bool bound_quiesced;
 };
 
 TAILQ_HEAD(pci_user_bound_file_head, pci_user_file);
@@ -403,10 +404,11 @@ static int
 pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 {
 	struct pci_user_file *other;
+	struct pci_user_bar_lease *quarantine;
 	struct pci_map *pm;
 	device_t pcidev;
 	uid_t target_uid;
-	int bar;
+	int bar, error;
 
 	if (!pci_user_lease_enable)
 		return (EPERM);
@@ -446,13 +448,30 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 			return (EBUSY);
 	}
 
+	/*
+	 * Establish a quiescent function before handing the descriptor to an
+	 * unprivileged service.  In particular, do not leave firmware-enabled
+	 * bus mastering active during the interval before its first BAR lease.
+	 */
+	quarantine = malloc(sizeof(*quarantine), M_DEVBUF, M_WAITOK | M_ZERO);
+	quarantine->dev = pcidev;
 	device_busy(pcidev);
+	error = pci_user_reset_device(pcidev);
+	if (error != 0) {
+		device_printf(pcidev,
+		    "unable to quiesce device for user binding; device quarantined\n");
+		pci_user_quarantine_lease(quarantine);
+		return (error);
+	}
+	free(quarantine, M_DEVBUF);
+
 	file->bound_uid = target_uid;
 	file->bound_sel = request->pub_sel;
 	file->bound_dev = pcidev;
 	file->bound_bar_mask = request->pub_bar_mask;
 	file->policy_bound = true;
 	file->bound_busy = true;
+	file->bound_quiesced = true;
 	TAILQ_INSERT_TAIL(&pci_user_bound_files, file, bound_link);
 	return (0);
 }
@@ -624,7 +643,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 
 	/* Hold the NewBus device alive until this file releases the lease. */
 	device_busy(pcidev);
-	if (!pci_user_device_has_active_lease(pcidev)) {
+	if (!pci_user_device_has_active_lease(pcidev) &&
+	    !file->bound_quiesced) {
 		error = pci_user_reset_device(pcidev);
 		if (error != 0) {
 			device_printf(pcidev,
