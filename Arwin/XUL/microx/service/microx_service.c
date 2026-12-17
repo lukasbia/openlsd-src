@@ -35,6 +35,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 #define MX_MAGIC 0x4d585031u
 #define MX_WIRE_HEADER 28u
 #define MX_BACKLOG 16
@@ -50,6 +54,19 @@ static void put64(unsigned char *p, uint64_t v) { put32(p,(uint32_t)(v>>32)); pu
 static uint16_t get16(const unsigned char *p) { return (uint16_t)(((uint16_t)p[0]<<8)|p[1]); }
 static uint32_t get32(const unsigned char *p) { return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3]; }
 static uint64_t get64(const unsigned char *p) { return ((uint64_t)get32(p)<<32)|get32(p+4); }
+
+static int
+set_nosigpipe(int fd)
+{
+#ifdef SO_NOSIGPIPE
+    int enabled = 1;
+    return setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled,
+        sizeof(enabled));
+#else
+    (void)fd;
+    return 0;
+#endif
+}
 
 static int
 make_address(const char *path, struct sockaddr_un *sun, socklen_t *len)
@@ -211,6 +228,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
     if (errno != ENOENT) return -1;
     listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (listener < 0) return -1;
+    if (set_nosigpipe(listener) < 0) { saved = errno; close(listener); errno = saved; return -1; }
     if (bind(listener, (struct sockaddr *)&sun, len) < 0 ||
         chmod(path, MICROX_IPC_DEFAULT_MODE) < 0 || listen(listener, MX_BACKLOG) < 0) {
         saved = errno; close(listener); unlink(path); errno = saved; return -1;
@@ -259,6 +277,7 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
     if (make_address(path, &sun, &len) < 0) return -1;
     fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (fd < 0) return -1;
+    if (set_nosigpipe(fd) < 0) { saved = errno; close(fd); errno = saved; return -1; }
     flags = fcntl(fd, F_GETFL, 0);
     if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     rc = connect(fd, (struct sockaddr *)&sun, len);
