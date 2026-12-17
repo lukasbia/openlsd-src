@@ -20,6 +20,9 @@
  */
 #include "microx_service.h"
 #include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 static int
 handle_echo(uint32_t endpoint, uint64_t request_id, const void *request,
@@ -32,8 +35,26 @@ handle_echo(uint32_t endpoint, uint64_t request_id, const void *request,
     return 0;
 }
 int
-main(void)
+main(int argc, char **argv)
 {
-    return microx_service_serve("/tmp/microx-echo.sock", 1,
+    const char *socket_path = argc > 1 ? argv[1] : "/tmp/microx-echo.sock";
+    char *end;
+    unsigned long endpoint = 1;
+
+    if (argc > 3) {
+        (void)fprintf(stderr, "usage: %s [socket-path [endpoint-id]]\n",
+            argv[0]);
+        return 2;
+    }
+    if (argc > 2) {
+        errno = 0;
+        endpoint = strtoul(argv[2], &end, 10);
+        if (errno != 0 || argv[2][0] == '\0' || *end != '\0' ||
+            endpoint == 0 || endpoint > UINT32_MAX) {
+            (void)fprintf(stderr, "%s: invalid endpoint ID\n", argv[0]);
+            return 2;
+        }
+    }
+    return microx_service_serve(socket_path, (uint32_t)endpoint,
         handle_echo, NULL) == 0 ? 0 : 1;
 }

@@ -17,10 +17,10 @@ Linux.
 
 ## Run a supervised service
 
-Build the runner and sample service, then run as root when using UID/GID isolation:
+Build the runner and sample service. Create a private runtime directory owned by UID/GID 1001 first, then run as root for UID/GID isolation:
 
 ```sh
-./microx_supervisord echo 1 /var/run/microx/echo.sock --uid 1001 --gid 1001 ./example_echo_service
+./microx_supervisord echo 1 /var/run/microx/echo.sock --uid 1001 --gid 1001 ./example_echo_service /var/run/microx/echo.sock 1
 ```
 
 Create a private, service-owned runtime directory before starting the runner.

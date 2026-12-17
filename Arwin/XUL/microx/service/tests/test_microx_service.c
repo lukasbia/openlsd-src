@@ -1,3 +1,10 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 OpenLSD contributors
+ * All rights reserved.
+ * OpenLSD modification notice: this is an OpenLSD test addition to the
+ * modified FreeBSD-derived source tree; it is not upstream FreeBSD.
+ */
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
 #include <errno.h>
@@ -81,6 +88,25 @@ int main(int argc, char **argv)
         while (!feof(fp)) { int c = fgetc(fp); if (c == '\n') lines++; }
         fclose(fp); unlink(counter);
         if (lines != 3) { fprintf(stderr, "expected initial start plus 2 restarts, got %d\n", lines); return 1; }
+    }
+    {
+        struct microx_service_spec duplicate[2] = {
+            { .name = "one", .socket_path = "/tmp/microx-one.sock",
+              .program = argv[0], .endpoint = 11 },
+            { .name = "two", .socket_path = "/tmp/microx-two.sock",
+              .program = argv[0], .endpoint = 11 }
+        };
+        if (microx_supervisor_run(duplicate, 2) == 0 || errno != EEXIST) {
+            fprintf(stderr, "duplicate endpoint configuration was accepted\n");
+            return 1;
+        }
+        if (geteuid() != 0) {
+            duplicate[0].drop_privileges = 1;
+            if (microx_supervisor_run(duplicate, 1) == 0 || errno != EINVAL) {
+                fprintf(stderr, "unprivileged supervisor accepted UID/GID drop\n");
+                return 1;
+            }
+        }
     }
     puts("microx IPC transport and supervisor tests passed");
     return 0;
