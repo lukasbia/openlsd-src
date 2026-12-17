@@ -301,7 +301,7 @@ fail:
     saved = errno; close(fd); errno = saved; return -1;
 }
 
-struct child_state { pid_t pid; unsigned restarts; struct timespec next_start; };
+struct child_state { pid_t pid; pid_t pgid; unsigned restarts; struct timespec next_start; };
 static int
 start_child(const struct microx_service_spec *spec, struct child_state *state)
 {
@@ -336,6 +336,7 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
         return -1;
     }
     state->pid = pid;
+    state->pgid = pid;
     return 0;
 }
 
@@ -423,32 +424,42 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             p = waitpid(states[i].pid, &status, WNOHANG);
             if (p == states[i].pid) {
                 /* Kill any workers left behind by a crashed service process. */
-                (void)kill(-states[i].pid, SIGKILL);
+                (void)kill(-states[i].pgid, SIGKILL);
                 states[i].pid = 0;
+                states[i].pgid = 0;
                 cleanup_service_socket(&specs[i]);
                 states[i].next_start = now;
                 add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
         }
     }
-    for (i = 0; i < count; i++) if (states[i].pid > 0)
-        (void)kill(-states[i].pid, SIGTERM);
+    for (i = 0; i < count; i++) if (states[i].pgid > 0)
+        (void)kill(-states[i].pgid, SIGTERM);
     {
         unsigned waited;
         for (waited = 0; waited < 2000; waited += 50) {
             int remaining = 0;
-            for (i = 0; i < count; i++) if (states[i].pid > 0) {
-                pid_t p = waitpid(states[i].pid, NULL, WNOHANG);
-                if (p == states[i].pid || (p < 0 && errno == ECHILD)) states[i].pid = 0;
-                else remaining++;
+            for (i = 0; i < count; i++) {
+                if (states[i].pid > 0) {
+                    pid_t p = waitpid(states[i].pid, NULL, WNOHANG);
+                    if (p == states[i].pid || (p < 0 && errno == ECHILD))
+                        states[i].pid = 0;
+                    else
+                        remaining++;
+                }
+                if (states[i].pgid > 0 &&
+                    (kill(-states[i].pgid, 0) == 0 || errno == EPERM))
+                    remaining++;
+                else if (states[i].pgid > 0 && errno == ESRCH)
+                    states[i].pgid = 0;
             }
             if (remaining == 0) break;
             { struct timespec pause = { .tv_sec = 0, .tv_nsec = 50000000L }; (void)nanosleep(&pause, NULL); }
         }
-        for (i = 0; i < count; i++) if (states[i].pid > 0) {
-            (void)kill(-states[i].pid, SIGKILL);
+        for (i = 0; i < count; i++) if (states[i].pgid > 0)
+            (void)kill(-states[i].pgid, SIGKILL);
+        for (i = 0; i < count; i++) if (states[i].pid > 0)
             while (waitpid(states[i].pid, NULL, 0) < 0 && errno == EINTR) {}
-        }
     }
     for (i = 0; i < count; i++)
         cleanup_service_socket(&specs[i]);
