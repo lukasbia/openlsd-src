@@ -278,6 +278,68 @@ pci_user_device_quarantined(device_t dev)
 	return (false);
 }
 
+static bool
+pci_user_same_sel(const struct pcisel *a, const struct pcisel *b)
+{
+	return (a->pc_domain == b->pc_domain && a->pc_bus == b->pc_bus &&
+	    a->pc_dev == b->pc_dev && a->pc_func == b->pc_func);
+}
+
+/*
+ * Bind a privileged launcher descriptor to one device and service identity.
+ * This ioctl is intentionally not delegated to the driver process.
+ */
+static int
+pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request,
+    struct thread *td)
+{
+	struct pci_user_file *other;
+	device_t pcidev;
+	uid_t target_uid;
+	int error;
+
+	if (file->policy_bound || file->lease_count != 0)
+		return (EBUSY);
+	if (request->pub_sel.pc_dev > 31 || request->pub_sel.pc_func > 7 ||
+	    request->pub_uid == 0 || request->pub_bar_mask == 0 ||
+	    (request->pub_bar_mask & ~0x3fU) != 0)
+		return (EINVAL);
+	target_uid = (uid_t)request->pub_uid;
+	if ((uint32_t)target_uid != request->pub_uid)
+		return (EINVAL);
+
+	error = securelevel_gt(td->td_ucred, 0);
+	if (error != 0)
+		return (error);
+	error = priv_check(td, PRIV_DRIVER);
+	if (error != 0)
+		return (error);
+
+	pcidev = pci_find_dbsf(request->pub_sel.pc_domain,
+	    request->pub_sel.pc_bus, request->pub_sel.pc_dev,
+	    request->pub_sel.pc_func);
+	if (pcidev == NULL)
+		return (ENODEV);
+	if (device_is_attached(pcidev) ||
+	    pci_user_device_quarantined(pcidev))
+		return (EBUSY);
+	if (!pcie_flr_supported(pcidev))
+		return (ENOTSUP);
+
+	TAILQ_FOREACH(other, &pci_user_bound_files, bound_link) {
+		if (other->policy_bound &&
+		    pci_user_same_sel(&other->bound_sel, &request->pub_sel))
+			return (EBUSY);
+	}
+
+	file->bound_uid = target_uid;
+	file->bound_sel = request->pub_sel;
+	file->bound_bar_mask = request->pub_bar_mask;
+	file->policy_bound = true;
+	TAILQ_INSERT_TAIL(&pci_user_bound_files, file, bound_link);
+	return (0);
+}
+
 static int
 pci_user_quiesce_device(device_t dev)
 {
