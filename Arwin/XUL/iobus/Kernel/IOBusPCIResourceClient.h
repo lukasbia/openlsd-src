@@ -10,8 +10,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
-
-struct pci_conf;
+#include <sys/pciio.h>
 
 struct IOBusPCIResource {
     int fd;
