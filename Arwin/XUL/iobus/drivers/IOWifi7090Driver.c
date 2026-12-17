@@ -34,7 +34,7 @@ struct IOWifi7090BackendSlot {
 };
 
 struct IOWifi7090Instance {
-	const struct IOWifi7090Device *device;
+	struct IOWifi7090Device device;
 	const struct IOWifi7090Backend *backend;
 	struct IOWifi7090BackendSlot *slot;
 	void *backend_context;
@@ -169,7 +169,7 @@ IOWifi7090MatchPeripheral(uint16_t vendor_id, uint16_t product_id,
 const struct IOWifi7090Device *
 IOWifi7090GetDevice(const struct IOWifi7090Instance *instance)
 {
-	return (instance == NULL ? NULL : instance->device);
+	return (instance == NULL ? NULL : &instance->device);
 }
 
 int
@@ -300,7 +300,7 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 
 		instance = malloc(sizeof(*instance), M_IOWIFI7090,
 		    M_WAITOK | M_ZERO);
-		instance->device = device;
+		instance->device = *device;
 		instance->backend = slot->backend;
 		instance->slot = slot;
 
