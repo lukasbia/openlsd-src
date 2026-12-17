@@ -4017,6 +4017,7 @@ kern/subr_boot.c		standard
 ../iobus/drivers/IOWifi7090Driver.c	optional iowifi
 ../iobus/drivers/IOWifi7090PCIDriver.c	optional iowifi pci
 ../iobus/drivers/IOWifi7090RealtekPCIDriver.c	optional iowifi rtwn_pci
+../iobus/drivers/IOWifi7090IntelPCIDriver.c	optional iowifi iwm
 ../iobus/drivers/IOWifi7090USBDriver.c	optional iowifi usb
 kern/subr_bus_dma.c		standard
 kern/subr_bufring.c		standard
