@@ -8,6 +8,7 @@ SUBDIR=	${_atf} \
 	${_comsat} \
 	${_dma} \
 	flua \
+	microx \
 	getty \
 	${_hyperv} \
 	${_mail.local} \

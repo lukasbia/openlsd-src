@@ -1,0 +1,25 @@
+#!/bin/sh
+#
+# OpenLSD microx user-space service supervisor.
+#
+# PROVIDE: microx
+# REQUIRE: LOGIN
+# BEFORE: DAEMON
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="microx"
+rcvar="microx_enable"
+
+load_rc_config "$name"
+: ${microx_enable:="NO"}
+: ${microx_config:="/etc/microx/services.conf"}
+: ${microx_supervisord:="/usr/sbin/microx_supervisord"}
+
+command="/usr/sbin/daemon"
+pidfile="/var/run/microx-supervisord.pid"
+required_files="${microx_config} ${microx_supervisord}"
+command_args="-p ${pidfile} ${microx_supervisord} -c ${microx_config}"
+
+run_rc_command "$1"
