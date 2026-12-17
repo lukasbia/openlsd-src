@@ -43,7 +43,7 @@ struct IOWifi7090Device {
 	uint16_t device_id;
 	uint16_t subvendor_id;
 	uint16_t subdevice_id;
-	uint8_t revision;
+	uint16_t revision;
 	uint8_t class_code;
 	uint8_t subclass;
 	void *bus_device;
