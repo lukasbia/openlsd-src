@@ -53,8 +53,8 @@ through the following OpenLSD ioctls:
   The kernel resets the function before the first BAR lease is granted and
   again when its final BAR lease is released; intermediate BAR leases do not
   reset a function that is still owned by the same service.
-- A NewBus busy reference pins the device and prevents probe, attach, detach,
-  and deletion while the lease is held.
+- The binding and each active BAR lease hold NewBus busy references, which
+  prevent probe, attach, detach, and deletion while reserved.
 - `PCIOCUSERBARIO` performs aligned, bounds-checked 1-, 2-, 4-, and 8-byte
   register accesses. Writes require an explicit write lease; 8-byte I/O-port
   accesses are rejected.
