@@ -21,11 +21,17 @@ chipset-specific backends.
 | Realtek RTWN | USB | `IOWifi7090RealtekUSBDriver.c` |
 | Qualcomm Atheros (legacy ath/ath_hal) | PCI | `IOWifi7090AtherosPCIDriver.c` |
 
-Support is limited to the exact device IDs accepted by the imported chipset
-probe tables. Vendor-family recognition alone does not mean a chipset is
-supported. Broadcom, MediaTek, Ralink, Marvell, and Cypress are recognized
-namespaces only; they do not have registered hardware backends here. There is
-no SDIO Wi-Fi backend yet.
+OpenLSD's supported Wi-Fi vendor scope is Intel, Realtek, Broadcom, Qualcomm
+Atheros, and MediaTek. Legacy Ralink PCI/USB identifiers are classified under
+the MediaTek family, not as a separate target. Marvell and Cypress are out of
+scope.
+
+Only Intel IWM, Realtek RTWN, and legacy Qualcomm Atheros currently have
+registered hardware backends in this directory. Broadcom and MediaTek are
+required targets but do not yet have operational chipset backends. Support is
+limited to exact device IDs accepted by each imported chipset probe table;
+vendor-family recognition alone does not mean a chipset is supported. There
+is no SDIO Wi-Fi backend yet.
 
 ## Firmware
 
