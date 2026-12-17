@@ -29,7 +29,7 @@ struct IOWifi7090USBSoftc {
  * non-wireless devices and asks registered backends for exact VID/PID matches.
  */
 static const STRUCT_USB_HOST_ID iowifi7090_usb_devs[] = {
-	{ }
+	{ USB_IFACE_CLASS(0xff) }
 };
 
 static void
@@ -41,8 +41,8 @@ iowifi7090_usb_get_device(device_t dev, struct usb_attach_arg *uaa,
 	device->vendor_id = uaa->info.idVendor;
 	device->device_id = uaa->info.idProduct;
 	device->revision = (uint8_t)(uaa->info.bcdDevice & 0xff);
-	device->class_code = uaa->info.bDeviceClass;
-	device->subclass = uaa->info.bDeviceSubClass;
+	device->class_code = uaa->info.bInterfaceClass;
+	device->subclass = uaa->info.bInterfaceSubClass;
 	device->bus_device = dev;
 }
 
