@@ -78,6 +78,8 @@ leases using NewBus resource allocation:
 - Raw BAR mapping (`PCIOCBARMMAP`) and unleased BAR I/O (`PCIOCBARIO`) are
   disabled. Raw PCI configuration writes require `PRIV_DRIVER`.
 
+Leases are disabled by default. An administrator must explicitly set
+`hw.pci.user_lease_enable=1` after reviewing which services can open `/dev/pci`.
 The direct user-space API is `IOBusPCIResourceClient.h` and
 `IOBusPCIResourceClient.c`. On FreeBSD, build it with
 `make libiobus_pci_resource.a` from `Arwin/XUL/microx/service`. The API opens
