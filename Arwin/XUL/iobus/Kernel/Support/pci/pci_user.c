@@ -252,6 +252,23 @@ pci_user_find_bar_lease(struct pci_user_file *file, uint64_t id)
 	return (NULL);
 }
 
+/*
+ * A failed reset or rollback leaves the device pinned in the global
+ * quarantine.  Do not permit another open file to reset or lease that same
+ * function while the earlier quarantine record is outstanding.
+ */
+static bool
+pci_user_device_quarantined(device_t dev)
+{
+	struct pci_user_bar_lease *lease;
+
+	TAILQ_FOREACH(lease, &pci_user_quarantine, link) {
+		if (lease->dev == dev)
+			return (true);
+	}
+	return (false);
+}
+
 static int
 pci_user_quiesce_device(device_t dev)
 {
@@ -373,7 +390,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	    request->pul_sel.pc_func);
 	if (pcidev == NULL)
 		return (ENODEV);
-	if (device_is_attached(pcidev))
+	if (device_is_attached(pcidev) ||
+	    pci_user_device_quarantined(pcidev))
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
