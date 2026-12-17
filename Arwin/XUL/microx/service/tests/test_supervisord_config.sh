@@ -20,4 +20,34 @@ if ./microx_supervisord -c "$config"; then
     exit 1
 fi
 
+# Valid configuration must launch the service and reap it on shutdown.
+socket="$tmpdir/echo.sock"
+valid="$tmpdir/valid.conf"
+printf "%s\\n" "echo 42 $socket - - $PWD/example_echo_service $socket 42" > "$valid"
+chmod 600 "$valid"
+./microx_supervisord -c "$valid" &
+supervisor=$!
+ready=no
+i=0
+while [ "$i" -lt 100 ]; do
+    if [ -S "$socket" ]; then
+        ready=yes
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.01
+done
+if [ "$ready" != yes ]; then
+    kill -TERM "$supervisor" 2>/dev/null || true
+    wait "$supervisor" || true
+    echo "supervisor did not launch the configured service" >&2
+    exit 1
+fi
+kill -TERM "$supervisor"
+wait "$supervisor"
+if [ -e "$socket" ]; then
+    echo "supervisor shutdown left a stale service socket" >&2
+    exit 1
+fi
+
 echo "microx supervisor configuration tests passed"

@@ -102,7 +102,7 @@ int main(int argc, char **argv)
         }
         if (geteuid() != 0) {
             duplicate[0].drop_privileges = 1;
-            if (microx_supervisor_run(duplicate, 1) == 0 || errno != EINVAL) {
+            if (microx_supervisor_run(duplicate, 1) == 0 || errno != EPERM) {
                 fprintf(stderr, "unprivileged supervisor accepted UID/GID drop\n");
                 return 1;
             }
