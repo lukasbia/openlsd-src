@@ -22,7 +22,7 @@ static int
 iowifi7090_atheros_pci_probe(const struct IOWifi7090Device *device)
 {
 	if (device == NULL ||
-	    device->transport != IOWIFI7090_TRANSPORT_PCIE ||
+	    device->transport != IOWIFI7090_TRANSPORT_PCI ||
 	    device->bus_device == NULL)
 		return (ENXIO);
 
