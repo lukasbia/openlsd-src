@@ -9,6 +9,7 @@ ident OPENLSD
 
 # Keep USB HID mouse support alongside the keyboard drivers in GENERIC.
 device ums
+device iowifi
 
 # Storage controllers and peripherals
 nodevice fdc, ahci, ata, mvs, siis

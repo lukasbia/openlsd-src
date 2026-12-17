@@ -1,29 +1,38 @@
 # I/O Bus Drivers
 
-This directory contains XUL's native hardware-driver implementations.
+This directory contains XUL-native driver code.
 
-The shared Wi-Fi matching core is `IOWifi7090Driver.c`. It establishes
-vendor-family routing for:
+## Wi-Fi driver core
 
-- Intel
-- Realtek
-- Qualcomm / Atheros
-- Broadcom
-- MediaTek
-- Ralink
-- Marvell
-- Cypress / Infineon
+- `IOWifi7090Driver.h` defines the bus-neutral device descriptor, chipset
+  backend contract, registration API, and lifecycle/packet operations.
+- `IOWifi7090Driver.c` implements vendor-family recognition, a synchronized
+  backend registry, reference-safe unregister, and common attach/start/stop/
+  transmit/channel/detach dispatch.
 
-The matching layer is deliberately transport-aware. Its design accommodates
-PCI Express, USB, and SDIO devices, with bus frontends responsible for
-validating each device's bus-specific descriptors.
+Recognized vendor families include Intel, Realtek, Qualcomm/Atheros,
+Broadcom, MediaTek, Ralink, Marvell, and Cypress/Infineon. The common matcher
+recognizes PCIe, USB, and SDIO identity namespaces where defined.
 
-**Matching is not the same as operational chipset support.** Each supported
-chipset still needs a dedicated backend for exact device/revision matching,
-firmware loading, register access, DMA, interrupts, power management, packet
-queues, and 802.11 integration. Do not mark a chipset as supported until its
-backend is implemented and tested.
+**Vendor recognition is not chipset support.** A vendor backend must whitelist
+exact device IDs, subsystem IDs, and revisions in its `probe` callback, then
+implement firmware loading, register access, DMA, interrupts, power
+management, transmit/receive queues, and 802.11 integration. No Intel or
+Realtek hardware backend is registered yet, so the core correctly returns
+`ENXIO` rather than claiming that an unimplemented device is operational.
 
-Keep vendor-specific hardware logic in separate backend files as the driver
-grows. The common layer should own discovery policy and shared interfaces,
-not vendor-specific register sequences.
+Do not add wildcard device attachment. Unknown chipsets must remain unbound.
+The bus frontend owns enumeration and resource mapping; chipset backends own
+hardware protocols. Keep those responsibilities separate.
+
+## Current transport coverage
+
+The shared API accepts PCIe, USB, and SDIO device descriptors. This is an
+extension point for corresponding bus frontends, not proof that all three
+frontends or any radio chipset are currently operational.
+
+## Validation
+
+The kernel build compiles this core for both AMD64 and ARM64 through the
+`OPENLSD` kernel configurations. Hardware validation requires real devices
+and firmware and is intentionally separate from source/build validation.

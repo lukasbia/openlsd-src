@@ -10,6 +10,7 @@ ident OPENLSD
 
 # USB HID mouse; USB HID keyboard is enabled by std.dev.
 device ums
+device iowifi
 
 # Storage controllers and media
 nodevice ahci, scbus, da, cd, pass, nvme, nvd, umass

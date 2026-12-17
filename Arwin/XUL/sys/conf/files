@@ -4014,6 +4014,7 @@ kern/subr_autoconf.c		standard
 kern/subr_blist.c		standard
 kern/subr_boot.c		standard
 ../iobus/Kernel/subr_bus.c		standard
+../iobus/drivers/IOWifi7090Driver.c	optional iowifi
 kern/subr_bus_dma.c		standard
 kern/subr_bufring.c		standard
 kern/subr_capability.c		standard

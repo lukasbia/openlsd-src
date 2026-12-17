@@ -1,164 +1,345 @@
 /*
  * IOWifi7090Driver.c
  *
- * XUL I/O Bus shared Wi-Fi device matching core.
+ * XUL I/O Bus shared wireless-driver core.
  *
- * This file defines the common transport/vendor identification layer for
- * Wi-Fi drivers. Intel, Realtek, Qualcomm/Atheros, Broadcom, MediaTek,
- * Ralink, Marvell, and Cypress/Infineon devices can be routed to dedicated
- * chipset backends without duplicating the common device-discovery code.
+ * This file owns vendor-family recognition, backend registration, and the
+ * common backend lifecycle. It does not contain vendor register programming.
+ * Intel, Realtek, and other chipset backends must be separate implementations
+ * and must perform exact device/revision matching before touching hardware.
  *
- * IMPORTANT:
- * Vendor identification is not equivalent to hardware support. Each chipset
- * backend must still implement its register protocol, firmware loading,
- * DMA, interrupts, power management, transmit/receive queues, and 802.11
- * integration before that chipset is operational.
+ * Copyright (c) OpenLSD contributors.
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <sys/param.h>
 #include <sys/types.h>
+#include <sys/errno.h>
+#include <sys/kernel.h>
+#include <sys/malloc.h>
+#include <sys/mutex.h>
+#include <sys/systm.h>
 
-#define IOWIFI7090_PCI_CLASS_NETWORK       0x02
-#define IOWIFI7090_PCI_SUBCLASS_OTHER      0x80
-#define IOWIFI7090_ANY_DEVICE              0xffffu
+#include "IOWifi7090Driver.h"
 
-enum IOWifi7090Vendor {
-	IOWIFI7090_VENDOR_INTEL = 0,
-	IOWIFI7090_VENDOR_REALTEK,
-	IOWIFI7090_VENDOR_QUALCOMM_ATHEROS,
-	IOWIFI7090_VENDOR_BROADCOM,
-	IOWIFI7090_VENDOR_MEDIATEK,
-	IOWIFI7090_VENDOR_RALINK,
-	IOWIFI7090_VENDOR_MARVELL,
-	IOWIFI7090_VENDOR_CYPRESS,
-	IOWIFI7090_VENDOR_UNKNOWN
+#define IOWIFI7090_MAX_BACKENDS 32
+#define IOWIFI7090_PCI_CLASS_NETWORK 0x02
+#define IOWIFI7090_PCI_SUBCLASS_OTHER 0x80
+
+MALLOC_DEFINE(M_IOWIFI7090, "iowifi7090", "I/O Bus wireless driver core");
+
+struct IOWifi7090BackendSlot {
+	const struct IOWifi7090Backend *backend;
+	unsigned int references;
 };
 
-enum IOWifi7090Transport {
-	IOWIFI7090_TRANSPORT_PCIE = 1u << 0,
-	IOWIFI7090_TRANSPORT_USB  = 1u << 1,
-	IOWIFI7090_TRANSPORT_SDIO = 1u << 2
+struct IOWifi7090Instance {
+	const struct IOWifi7090Device *device;
+	const struct IOWifi7090Backend *backend;
+	struct IOWifi7090BackendSlot *slot;
+	void *backend_context;
+	bool started;
 };
 
-struct IOWifi7090DeviceMatch {
-	uint16_t vendor_id;
-	uint16_t device_id;
-	uint8_t transports;
+static struct mtx iowifi7090_lock;
+MTX_SYSINIT(iowifi7090_lock, &iowifi7090_lock, "iowifi7090 registry",
+    MTX_DEF);
+static struct IOWifi7090BackendSlot iowifi7090_backends[
+    IOWIFI7090_MAX_BACKENDS];
+
+/*
+ * IDs here identify a vendor family on a given transport, not a supported
+ * chipset. A registered backend must whitelist exact device and revision
+ * combinations in its probe callback.
+ *
+ * USB and SDIO use their bus-assigned vendor identifiers, which can differ
+ * from the PCI vendor ID for the same manufacturer.
+ */
+struct IOWifi7090VendorID {
 	enum IOWifi7090Vendor vendor;
-	const char *vendor_name;
-	const char *backend_family;
+	enum IOWifi7090Transport transport;
+	uint16_t vendor_id;
 };
 
-/*
- * Vendor IDs are PCI vendor IDs and are also used as the vendor component
- * of USB VID:PID and SDIO identity matching where applicable.
- *
- * A wildcard device ID only identifies the vendor family. A production
- * backend must provide an exact device/revision match before attaching.
- */
-static const struct IOWifi7090DeviceMatch iowifi7090_matches[] = {
-	{ 0x8086, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE, IOWIFI7090_VENDOR_INTEL,
-	    "Intel", "intel" },
-	{ 0x10ec, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE | IOWIFI7090_TRANSPORT_USB,
-	    IOWIFI7090_VENDOR_REALTEK, "Realtek", "realtek" },
-	{ 0x168c, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE, IOWIFI7090_VENDOR_QUALCOMM_ATHEROS,
-	    "Qualcomm Atheros", "ath" },
-	{ 0x17cb, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE, IOWIFI7090_VENDOR_QUALCOMM_ATHEROS,
-	    "Qualcomm", "ath" },
-	{ 0x14e4, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE | IOWIFI7090_TRANSPORT_USB,
-	    IOWIFI7090_VENDOR_BROADCOM, "Broadcom", "broadcom" },
-	{ 0x14c3, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE | IOWIFI7090_TRANSPORT_USB |
-	    IOWIFI7090_TRANSPORT_SDIO,
-	    IOWIFI7090_VENDOR_MEDIATEK, "MediaTek", "mediatek" },
-	{ 0x1814, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE | IOWIFI7090_TRANSPORT_USB,
-	    IOWIFI7090_VENDOR_RALINK, "Ralink", "ralink" },
-	{ 0x11ab, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE, IOWIFI7090_VENDOR_MARVELL,
-	    "Marvell", "marvell" },
-	{ 0x02d0, IOWIFI7090_ANY_DEVICE,
-	    IOWIFI7090_TRANSPORT_PCIE | IOWIFI7090_TRANSPORT_SDIO,
-	    IOWIFI7090_VENDOR_CYPRESS, "Cypress / Infineon", "brcmfmac" }
+static const struct IOWifi7090VendorID iowifi7090_vendor_ids[] = {
+	{ IOWIFI7090_VENDOR_INTEL, IOWIFI7090_TRANSPORT_PCIE, 0x8086 },
+
+	{ IOWIFI7090_VENDOR_REALTEK, IOWIFI7090_TRANSPORT_PCIE, 0x10ec },
+	{ IOWIFI7090_VENDOR_REALTEK, IOWIFI7090_TRANSPORT_USB, 0x0bda },
+	{ IOWIFI7090_VENDOR_REALTEK, IOWIFI7090_TRANSPORT_SDIO, 0x024c },
+
+	{ IOWIFI7090_VENDOR_QUALCOMM_ATHEROS, IOWIFI7090_TRANSPORT_PCIE, 0x168c },
+	{ IOWIFI7090_VENDOR_QUALCOMM_ATHEROS, IOWIFI7090_TRANSPORT_PCIE, 0x17cb },
+	{ IOWIFI7090_VENDOR_QUALCOMM_ATHEROS, IOWIFI7090_TRANSPORT_USB, 0x0cf3 },
+	{ IOWIFI7090_VENDOR_QUALCOMM_ATHEROS, IOWIFI7090_TRANSPORT_SDIO, 0x0271 },
+
+	{ IOWIFI7090_VENDOR_BROADCOM, IOWIFI7090_TRANSPORT_PCIE, 0x14e4 },
+	{ IOWIFI7090_VENDOR_BROADCOM, IOWIFI7090_TRANSPORT_USB, 0x0a5c },
+	{ IOWIFI7090_VENDOR_BROADCOM, IOWIFI7090_TRANSPORT_SDIO, 0x02d0 },
+
+	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_PCIE, 0x14c3 },
+	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_USB, 0x0e8d },
+	{ IOWIFI7090_VENDOR_MEDIATEK, IOWIFI7090_TRANSPORT_SDIO, 0x037a },
+
+	{ IOWIFI7090_VENDOR_RALINK, IOWIFI7090_TRANSPORT_PCIE, 0x1814 },
+	{ IOWIFI7090_VENDOR_RALINK, IOWIFI7090_TRANSPORT_USB, 0x148f },
+
+	{ IOWIFI7090_VENDOR_MARVELL, IOWIFI7090_TRANSPORT_PCIE, 0x11ab },
+	{ IOWIFI7090_VENDOR_MARVELL, IOWIFI7090_TRANSPORT_USB, 0x1286 },
+	{ IOWIFI7090_VENDOR_MARVELL, IOWIFI7090_TRANSPORT_SDIO, 0x02df },
+
+	{ IOWIFI7090_VENDOR_CYPRESS, IOWIFI7090_TRANSPORT_USB, 0x04b4 }
 };
 
-#define IOWIFI7090_MATCH_COUNT \
-	(sizeof(iowifi7090_matches) / sizeof(iowifi7090_matches[0]))
+static enum IOWifi7090Vendor
+iowifi7090_match_vendor(uint16_t vendor_id,
+    enum IOWifi7090Transport transport)
+{
+	u_int i;
 
-/*
- * Match a PCI/PCIe function. The caller must supply the PCI class tuple;
- * Ethernet-class functions are deliberately rejected so this shared Wi-Fi
- * layer does not claim ordinary wired network controllers.
- *
- * The returned entry identifies a vendor backend family only. The backend
- * must perform an exact device/revision check before allocating resources.
- */
-const struct IOWifi7090DeviceMatch *
+	for (i = 0; i < nitems(iowifi7090_vendor_ids); i++) {
+		const struct IOWifi7090VendorID *entry =
+		    &iowifi7090_vendor_ids[i];
+
+		if (entry->transport == transport &&
+		    entry->vendor_id == vendor_id)
+			return (entry->vendor);
+	}
+	return (IOWIFI7090_VENDOR_UNKNOWN);
+}
+
+static struct IOWifi7090BackendSlot *
+iowifi7090_backend_acquire(enum IOWifi7090Vendor vendor)
+{
+	struct IOWifi7090BackendSlot *slot;
+	u_int i;
+
+	mtx_lock(&iowifi7090_lock);
+	for (i = 0; i < nitems(iowifi7090_backends); i++) {
+		slot = &iowifi7090_backends[i];
+		if (slot->backend != NULL && slot->backend->vendor == vendor) {
+			slot->references++;
+			mtx_unlock(&iowifi7090_lock);
+			return (slot);
+		}
+	}
+	mtx_unlock(&iowifi7090_lock);
+	return (NULL);
+}
+
+static void
+iowifi7090_backend_release(struct IOWifi7090BackendSlot *slot)
+{
+	mtx_lock(&iowifi7090_lock);
+	KASSERT(slot->references != 0, ("I/O Wi-Fi backend reference underflow"));
+	slot->references--;
+	mtx_unlock(&iowifi7090_lock);
+}
+
+enum IOWifi7090Vendor
 IOWifi7090MatchPCI(uint16_t vendor_id, uint16_t device_id,
     uint8_t class_code, uint8_t subclass)
 {
-	size_t i;
+	(void)device_id;
 
 	if (class_code != IOWIFI7090_PCI_CLASS_NETWORK ||
 	    subclass != IOWIFI7090_PCI_SUBCLASS_OTHER)
-		return (NULL);
-
-	for (i = 0; i < IOWIFI7090_MATCH_COUNT; i++) {
-		const struct IOWifi7090DeviceMatch *match =
-		    &iowifi7090_matches[i];
-
-		if ((match->transports & IOWIFI7090_TRANSPORT_PCIE) == 0)
-			continue;
-		if (match->vendor_id != vendor_id)
-			continue;
-		if (match->device_id != IOWIFI7090_ANY_DEVICE &&
-		    match->device_id != device_id)
-			continue;
-		return (match);
-	}
-
-	return (NULL);
+		return (IOWIFI7090_VENDOR_UNKNOWN);
+	return (iowifi7090_match_vendor(vendor_id,
+	    IOWIFI7090_TRANSPORT_PCIE));
 }
 
-/*
- * Match USB or SDIO Wi-Fi functions by their bus-provided vendor/product
- * identity. Bus frontends must additionally validate interface class,
- * subclass, function number, and any required device-specific descriptors.
- */
-const struct IOWifi7090DeviceMatch *
+enum IOWifi7090Vendor
 IOWifi7090MatchPeripheral(uint16_t vendor_id, uint16_t product_id,
     enum IOWifi7090Transport transport)
 {
-	size_t i;
-
+	(void)product_id;
 	if (transport != IOWIFI7090_TRANSPORT_USB &&
 	    transport != IOWIFI7090_TRANSPORT_SDIO)
-		return (NULL);
-
-	for (i = 0; i < IOWIFI7090_MATCH_COUNT; i++) {
-		const struct IOWifi7090DeviceMatch *match =
-		    &iowifi7090_matches[i];
-
-		if ((match->transports & transport) == 0)
-			continue;
-		if (match->vendor_id != vendor_id)
-			continue;
-		if (match->device_id != IOWIFI7090_ANY_DEVICE &&
-		    match->device_id != product_id)
-			continue;
-		return (match);
-	}
-
-	return (NULL);
+		return (IOWIFI7090_VENDOR_UNKNOWN);
+	return (iowifi7090_match_vendor(vendor_id, transport));
 }
 
-/*
- * Chipset backends are intentionally separate from this common matcher.
- * Add exact PCI/USB/SDIO IDs and backend operations there; do not treat a
- * vendor-family match as proof that firmware or the hardware protocol is
- * supported.
- */
+const struct IOWifi7090Device *
+IOWifi7090GetDevice(const struct IOWifi7090Instance *instance)
+{
+	return (instance == NULL ? NULL : instance->device);
+}
+
+int
+IOWifi7090BackendRegister(const struct IOWifi7090Backend *backend)
+{
+	u_int i;
+	int error;
+
+	if (backend == NULL || backend->name == NULL ||
+	    backend->probe == NULL || backend->attach == NULL ||
+	    backend->detach == NULL ||
+	    backend->vendor == IOWIFI7090_VENDOR_UNKNOWN)
+		return (EINVAL);
+
+	error = ENOSPC;
+	mtx_lock(&iowifi7090_lock);
+	for (i = 0; i < nitems(iowifi7090_backends); i++) {
+		if (iowifi7090_backends[i].backend != NULL &&
+		    iowifi7090_backends[i].backend->vendor == backend->vendor) {
+			error = EEXIST;
+			goto out;
+		}
+		if (iowifi7090_backends[i].backend == NULL) {
+			iowifi7090_backends[i].backend = backend;
+			iowifi7090_backends[i].references = 0;
+			error = 0;
+			goto out;
+		}
+	}
+out:
+	mtx_unlock(&iowifi7090_lock);
+	return (error);
+}
+
+int
+IOWifi7090BackendUnregister(const struct IOWifi7090Backend *backend)
+{
+	u_int i;
+	int error;
+
+	if (backend == NULL)
+		return (EINVAL);
+
+	error = ENOENT;
+	mtx_lock(&iowifi7090_lock);
+	for (i = 0; i < nitems(iowifi7090_backends); i++) {
+		struct IOWifi7090BackendSlot *slot = &iowifi7090_backends[i];
+
+		if (slot->backend != backend)
+			continue;
+		if (slot->references != 0) {
+			error = EBUSY;
+			break;
+		}
+		slot->backend = NULL;
+		error = 0;
+		break;
+	}
+	mtx_unlock(&iowifi7090_lock);
+	return (error);
+}
+
+int
+IOWifi7090Attach(const struct IOWifi7090Device *device,
+    struct IOWifi7090Instance **result)
+{
+	struct IOWifi7090Instance *instance;
+	struct IOWifi7090BackendSlot *slot;
+	enum IOWifi7090Vendor vendor;
+	int error;
+
+	if (device == NULL || result == NULL)
+		return (EINVAL);
+	*result = NULL;
+
+	if (device->transport == IOWIFI7090_TRANSPORT_PCIE)
+		vendor = IOWifi7090MatchPCI(device->vendor_id, device->device_id,
+		    device->class_code, device->subclass);
+	else
+		vendor = IOWifi7090MatchPeripheral(device->vendor_id,
+		    device->device_id, device->transport);
+	if (vendor == IOWIFI7090_VENDOR_UNKNOWN)
+		return (ENXIO);
+
+	slot = iowifi7090_backend_acquire(vendor);
+	if (slot == NULL)
+		return (ENXIO);
+	if (slot->backend->probe(device) != 0) {
+		iowifi7090_backend_release(slot);
+		return (ENXIO);
+	}
+
+	instance = malloc(sizeof(*instance), M_IOWIFI7090,
+	    M_WAITOK | M_ZERO);
+	instance->device = device;
+	instance->backend = slot->backend;
+	instance->slot = slot;
+
+	error = instance->backend->attach(instance, &instance->backend_context);
+	if (error != 0) {
+		iowifi7090_backend_release(slot);
+		free(instance, M_IOWIFI7090);
+		return (error);
+	}
+
+	*result = instance;
+	return (0);
+}
+
+void
+IOWifi7090Detach(struct IOWifi7090Instance *instance)
+{
+	if (instance == NULL)
+		return;
+	if (instance->started && instance->backend->stop != NULL)
+		(void)instance->backend->stop(instance, instance->backend_context);
+	instance->backend->detach(instance, instance->backend_context);
+	iowifi7090_backend_release(instance->slot);
+	free(instance, M_IOWIFI7090);
+}
+
+int
+IOWifi7090Start(struct IOWifi7090Instance *instance)
+{
+	int error;
+
+	if (instance == NULL)
+		return (EINVAL);
+	if (instance->started)
+		return (EALREADY);
+	if (instance->backend->start == NULL)
+		return (EOPNOTSUPP);
+	error = instance->backend->start(instance, instance->backend_context);
+	if (error == 0)
+		instance->started = true;
+	return (error);
+}
+
+int
+IOWifi7090Stop(struct IOWifi7090Instance *instance)
+{
+	int error;
+
+	if (instance == NULL)
+		return (EINVAL);
+	if (!instance->started)
+		return (0);
+	if (instance->backend->stop == NULL)
+		return (EOPNOTSUPP);
+	error = instance->backend->stop(instance, instance->backend_context);
+	if (error == 0)
+		instance->started = false;
+	return (error);
+}
+
+int
+IOWifi7090Transmit(struct IOWifi7090Instance *instance, const void *frame,
+    size_t length)
+{
+	if (instance == NULL || frame == NULL || length == 0)
+		return (EINVAL);
+	if (!instance->started)
+		return (ENETDOWN);
+	if (instance->backend->transmit == NULL)
+		return (EOPNOTSUPP);
+	return (instance->backend->transmit(instance, instance->backend_context,
+	    frame, length));
+}
+
+int
+IOWifi7090SetChannel(struct IOWifi7090Instance *instance, uint16_t channel)
+{
+	if (instance == NULL || channel == 0)
+		return (EINVAL);
+	if (instance->backend->set_channel == NULL)
+		return (EOPNOTSUPP);
+	return (instance->backend->set_channel(instance,
+	    instance->backend_context, channel));
+}
