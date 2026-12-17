@@ -311,7 +311,7 @@ rtwn_pci_alloc_tx_list(struct rtwn_softc *sc, int qid)
 		if (error != 0) {
 			device_printf(sc->sc_dev,
 			    "could not create tx buf DMA map\n");
-			return (error);
+			goto fail;
 		}
 		tx_data->m = NULL;
 		tx_data->ni = NULL;
@@ -601,6 +601,8 @@ rtwn_pci_attach(device_t dev)
 	uint32_t lcsr;
 	int cap_off, i, error, rid;
 
+	bzero(pc, sizeof(*pc));
+
 	ident = rtwn_pci_probe_sub(dev);
 	if (ident == NULL)
 		return (ENXIO);
@@ -630,8 +632,10 @@ rtwn_pci_attach(device_t dev)
 
 	/* Install interrupt handler. */
 	rid = 1;
-	if (pci_alloc_msi(dev, &rid) == 0)
+	if (pci_alloc_msi(dev, &rid) == 0) {
 		rid = 1;
+		pc->pc_msi_allocated = true;
+	}
 	else
 		rid = 0;
 	pc->irq = bus_alloc_resource_any(dev, SYS_RES_IRQ, &rid, RF_ACTIVE |
@@ -652,9 +656,11 @@ rtwn_pci_attach(device_t dev)
 	/* Need to be initialized early. */
 	rtwn_sysctlattach(sc);
 	mtx_init(&sc->sc_mtx, ic->ic_name, MTX_NETWORK_LOCK, MTX_DEF);
+	pc->pc_mtx_initialized = true;
 
 	rtwn_pci_attach_methods(sc);
 	rtwn_pci_attach_private(pc, ident->chip);
+	pc->pc_private_initialized = true;
 
 	/* Allocate Tx/Rx buffers. */
 	error = rtwn_pci_alloc_rx_list(sc);
@@ -664,6 +670,7 @@ rtwn_pci_attach(device_t dev)
 		    error);
 		goto detach;
 	}
+	pc->pc_rx_allocated = true;
 	for (i = 0; i < RTWN_PCI_NTXQUEUES; i++) {
 		error = rtwn_pci_alloc_tx_list(sc, i);
 		if (error != 0) {
@@ -672,9 +679,11 @@ rtwn_pci_attach(device_t dev)
 			    error);
 			goto detach;
 		}
+		pc->pc_tx_lists_allocated++;
 	}
 
 	/* Generic attach. */
+	pc->pc_rtwn_attach_started = true;
 	error = rtwn_attach(sc);
 	if (error != 0)
 		goto detach;
@@ -689,12 +698,13 @@ rtwn_pci_attach(device_t dev)
 		    error);
 		goto detach;
 	}
+	pc->pc_intr_installed = true;
 
 	return (0);
 
 detach:
 	rtwn_pci_detach(dev);		/* failure */
-	return (ENXIO);
+	return (error);
 }
 
 static int
@@ -704,28 +714,46 @@ rtwn_pci_detach(device_t dev)
 	struct rtwn_softc *sc = &pc->pc_sc;
 	int i;
 
-	/* Generic detach. */
-	rtwn_detach(sc);
-
-	/* Uninstall interrupt handler. */
-	if (pc->irq != NULL) {
-		bus_teardown_intr(dev, pc->irq, pc->pc_ih);
-		bus_release_resource(dev, SYS_RES_IRQ, rman_get_rid(pc->irq),
-		    pc->irq);
-		pci_release_msi(dev);
+	if (pc->pc_rtwn_attach_started) {
+		rtwn_detach(sc);
+		pc->pc_rtwn_attach_started = false;
 	}
 
-	/* Free Tx/Rx buffers. */
-	for (i = 0; i < RTWN_PCI_NTXQUEUES; i++)
-		rtwn_pci_free_tx_list(sc, i);
-	rtwn_pci_free_rx_list(sc);
+	if (pc->irq != NULL) {
+		if (pc->pc_intr_installed) {
+			bus_teardown_intr(dev, pc->irq, pc->pc_ih);
+			pc->pc_intr_installed = false;
+		}
+		bus_release_resource(dev, SYS_RES_IRQ, rman_get_rid(pc->irq),
+		    pc->irq);
+		pc->irq = NULL;
+	}
+	if (pc->pc_msi_allocated) {
+		pci_release_msi(dev);
+		pc->pc_msi_allocated = false;
+	}
 
-	if (pc->mem != NULL)
+	for (i = 0; i < pc->pc_tx_lists_allocated; i++)
+		rtwn_pci_free_tx_list(sc, i);
+	pc->pc_tx_lists_allocated = 0;
+	if (pc->pc_rx_allocated) {
+		rtwn_pci_free_rx_list(sc);
+		pc->pc_rx_allocated = false;
+	}
+
+	if (pc->mem != NULL) {
 		bus_release_resource(dev, SYS_RES_MEMORY,
 		    rman_get_rid(pc->mem), pc->mem);
-
-	rtwn_detach_private(sc);
-	mtx_destroy(&sc->sc_mtx);
+		pc->mem = NULL;
+	}
+	if (pc->pc_private_initialized) {
+		rtwn_detach_private(sc);
+		pc->pc_private_initialized = false;
+	}
+	if (pc->pc_mtx_initialized) {
+		mtx_destroy(&sc->sc_mtx);
+		pc->pc_mtx_initialized = false;
+	}
 
 	return (0);
 }
