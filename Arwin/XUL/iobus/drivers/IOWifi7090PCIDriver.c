@@ -17,14 +17,19 @@
 
 #include <dev/pci/pcivar.h>
 
+#include <dev/iwm/if_iwmvar.h>
 #include <dev/rtwn/if_rtwnvar.h>
 #include <dev/rtwn/pci/rtwn_pci_var.h>
 
 #include "IOWifi7090Driver.h"
 #include <dev/rtwn/pci/rtwn_pci_attach.h>
+#include <dev/iwm/if_iwm_iowifi.h>
 
 struct IOWifi7090PCISoftc {
-	struct rtwn_pci_softc rtwn;	/* Must remain first for RTWN transport helpers. */
+	union {
+		struct rtwn_pci_softc rtwn;
+		struct iwm_softc iwm;
+	} chipset; /* Must remain first; chipset backends share device softc. */
 	struct IOWifi7090Instance *instance;
 };
 
