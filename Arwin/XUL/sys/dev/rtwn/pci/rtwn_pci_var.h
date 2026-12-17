@@ -32,6 +32,7 @@ struct rtwn_rx_data {
 	bus_dmamap_t		map;
 	struct mbuf		*m;
 	bus_addr_t		paddr;
+	bool			loaded;
 };
 
 struct rtwn_rx_ring {
@@ -39,6 +40,7 @@ struct rtwn_rx_ring {
 	bus_addr_t		paddr;
 	bus_dma_tag_t		desc_dmat;
 	bus_dmamap_t		desc_map;
+	bool			desc_loaded;
 	bus_dma_tag_t		data_dmat;
 	bus_dma_segment_t	seg;
 	struct rtwn_rx_data	rx_data[RTWN_PCI_RX_LIST_COUNT];
@@ -55,6 +57,7 @@ struct rtwn_tx_ring {
 	bus_addr_t		paddr;
 	bus_dma_tag_t		desc_dmat;
 	bus_dmamap_t		desc_map;
+	bool			desc_loaded;
 	bus_dma_tag_t		data_dmat;
 	bus_dma_segment_t	seg;
 	void			*desc;
@@ -104,6 +107,13 @@ struct rtwn_pci_softc {
 	struct rtwn_softc	pc_sc;		/* must be the first */
 
 	struct resource		*irq;
+	bool			pc_msi_allocated;
+	bool			pc_intr_installed;
+	bool			pc_mtx_initialized;
+	bool			pc_private_initialized;
+	bool			pc_rtwn_attach_started;
+	bool			pc_rx_allocated;
+	unsigned int		pc_tx_lists_allocated;
 	struct resource		*mem;
 	bus_space_tag_t		pc_st;
 	bus_space_handle_t	pc_sh;
