@@ -358,27 +358,40 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 	if (bar_length == 0)
 		return (EINVAL);
 
-	/* Hold the NewBus device alive until this file releases the lease. */
-	error = device_busy(pcidev);
-	if (error != 0)
-		return (error);
-	error = pci_user_reset_device(pcidev);
-	if (error != 0) {
-		device_printf(pcidev,
-		    "unable to reset device for user BAR lease; device pinned\n");
-		/* Keep the busy reference: unsafe hardware must not be rebound. */
-		return (error);
-	}
-	if (!pci_bar_enabled(pcidev, pm)) {
-		device_unbusy(pcidev);
-		return (ENXIO);
-	}
+	/*
+	 * Allocate the lease record before pinning/resetting the device.  Every
+	 * failure after device_busy() must either release the busy reference or
+	 * leave a reachable quarantine record; never strand an untracked pin.
+	 */
 	lease = malloc(sizeof(*lease), M_DEVBUF, M_WAITOK | M_ZERO);
 	lease->dev = pcidev;
 	lease->type = PCI_BAR_MEM(pm->pm_value) ?
 	    SYS_RES_MEMORY : SYS_RES_IOPORT;
 	lease->rid = bar;
 	lease->flags = request->pul_flags;
+
+	/* Hold the NewBus device alive until this file releases the lease. */
+	error = device_busy(pcidev);
+	if (error != 0) {
+		free(lease, M_DEVBUF);
+		return (error);
+	}
+	error = pci_user_reset_device(pcidev);
+	if (error != 0) {
+		device_printf(pcidev,
+		    "unable to reset device for user BAR lease; device quarantined\n");
+		/*
+		 * The device may still be bus mastering or have pending
+		 * transactions.  Keep the busy reference and an inspectable record.
+		 */
+		TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
+		return (error);
+	}
+	if (!pci_bar_enabled(pcidev, pm)) {
+		device_unbusy(pcidev);
+		free(lease, M_DEVBUF);
+		return (ENXIO);
+	}
 	lease->resource = bus_alloc_resource_any(pcidev, lease->type,
 	    &lease->rid, RF_ACTIVE);
 	if (lease->resource == NULL) {
@@ -391,8 +404,12 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		error = pci_user_release_bar_lease(lease);
 		if (error != 0) {
 			device_printf(pcidev,
-			    "failed to roll back invalid user BAR lease; device pinned\n");
-			free(lease, M_DEVBUF);
+			    "failed to roll back invalid user BAR lease; device quarantined\n");
+			/*
+			 * The release helper deliberately leaves the resource and
+			 * device busy reference intact on failure.  Preserve its record.
+			 */
+			TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
 		}
 		return (ENXIO);
 	}
