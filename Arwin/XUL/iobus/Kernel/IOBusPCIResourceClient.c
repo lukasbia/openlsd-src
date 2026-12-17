@@ -46,12 +46,15 @@ IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     fd = open(device_path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return -1;
-    if (fstat(fd, &device_stat) < 0 || !S_ISCHR(device_stat.st_mode)) {
-        saved = errno != 0 ? errno : ENODEV;
-        if (!S_ISCHR(device_stat.st_mode))
-            saved = ENODEV;
+    if (fstat(fd, &device_stat) < 0) {
+        saved = errno;
         close(fd);
         errno = saved;
+        return -1;
+    }
+    if (!S_ISCHR(device_stat.st_mode)) {
+        close(fd);
+        errno = ENODEV;
         return -1;
     }
 
