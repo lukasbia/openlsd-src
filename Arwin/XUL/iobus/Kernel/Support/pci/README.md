@@ -46,13 +46,16 @@ through the following OpenLSD ioctls:
   binding cannot be changed after setup; every delegated ioctl is restricted to
   that UID, which can lease only the selected function and BARs in the mask. The binding holds a NewBus
   busy reference for the descriptor lifetime, preventing attach/detach while
-  reserved. A PCI function cannot be bound or actively leased by another open
-  file at the same time. Unbound direct leases remain restricted to callers
-  with `PRIV_DRIVER`.
+  reserved. Binding also quiesces and FLR-resets the function before the
+  descriptor can be delegated; if this fails, delegation is refused and the
+  device is pinned in quarantine. A PCI function cannot be bound or actively
+  leased by another open file at the same time. Unbound direct leases remain
+  restricted to callers with `PRIV_DRIVER`.
 - Only PCIe functions with supported Function Level Reset (FLR) are eligible.
-  The kernel resets the function before the first BAR lease is granted and
-  again when its final BAR lease is released; intermediate BAR leases do not
-  reset a function that is still owned by the same service.
+  The kernel quiesces and resets the function during descriptor binding,
+  before the service starts. It resets again when the final BAR lease is
+  released; intermediate BAR leases do not reset a function that is still
+  owned by the same service.
 - The binding and each active BAR lease hold NewBus busy references, which
   prevent probe, attach, detach, and deletion while reserved.
 - `PCIOCUSERBARIO` performs aligned, bounds-checked 1-, 2-, 4-, and 8-byte
@@ -75,9 +78,10 @@ through the following OpenLSD ioctls:
   Further lease attempts for that same PCI function are rejected while the
   quarantine record exists.
 - The read-only `hw.pci.user_lease_quarantine_count` sysctl reports how many
-  leases remain pinned after such failures. A nonzero value requires operator
-  investigation; this implementation does not yet provide an online recovery
-  operation.
+  quarantine records remain pinned after such failures. Records include
+  retained BAR leases and devices whose reset failed during descriptor
+  binding. A nonzero value requires operator investigation; this
+  implementation does not yet provide an online recovery operation.
 - Raw BAR mapping (`PCIOCBARMMAP`) and unleased BAR I/O (`PCIOCBARIO`) are
   disabled.
 
