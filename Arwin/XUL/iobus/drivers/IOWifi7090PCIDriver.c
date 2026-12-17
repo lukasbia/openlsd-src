@@ -81,7 +81,7 @@ static void
 iowifi7090_pci_get_device(device_t dev, struct IOWifi7090Device *device)
 {
 	bzero(device, sizeof(*device));
-	device->transport = IOWIFI7090_TRANSPORT_PCIE;
+	device->transport = IOWIFI7090_TRANSPORT_PCI;
 	device->vendor_id = pci_get_vendor(dev);
 	device->device_id = pci_get_device(dev);
 	device->subvendor_id = pci_get_subvendor(dev);
