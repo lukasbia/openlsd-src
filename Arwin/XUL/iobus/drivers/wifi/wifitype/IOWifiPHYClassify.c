@@ -11,6 +11,7 @@
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/systm.h>
 #include <sys/errno.h>
 
 #include "IOWifiType.h"

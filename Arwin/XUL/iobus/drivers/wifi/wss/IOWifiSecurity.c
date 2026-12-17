@@ -12,6 +12,7 @@
 
 #include <sys/param.h>
 #include <sys/types.h>
+#include <sys/systm.h>
 #include <sys/errno.h>
 
 #include "IOWifiSecurity.h"
@@ -145,13 +146,15 @@ iowifi_parse_wpa(const uint8_t *ie, size_t total,
 	p += 2;
 	if (count == 0 || (size_t)(end - p) < (size_t)count * 4)
 		return (EINVAL);
-	for (i = 0; i < count; i++, p += 4) {
-		if (iowifi_wpa_oui(p) && (p[3] == 1 || p[3] == 2)) {
-			ad->wpa_present = true;
-			break;
-		}
-	}
-	return (ad->wpa_present ? 0 : ENOTSUP);
+	/*
+	 * A structurally valid WPA1 IE is enough to classify the network as
+	 * legacy WPA and insecure. Do not accidentally call it WEP merely because
+	 * its AKM selector is an uncommon WPA1 variant.
+	 */
+	for (i = 0; i < count; i++, p += 4)
+		(void)iowifi_wpa_oui(p);
+	ad->wpa_present = true;
+	return (0);
 }
 
 int
