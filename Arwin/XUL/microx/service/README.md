@@ -15,12 +15,32 @@ building the library, runner, echo example, and tests:
 - `make example_echo_service` builds the sample service.
 - `make iobus_pci_client` builds the portable PCI broker client.
 - On FreeBSD, `make iobus_pci_broker` builds the privileged PCI configuration service.
+- On FreeBSD, `make libiobus_pci_resource.a` builds the direct per-open PCI BAR lease client library.
 - `make test` builds and runs transport, restart-limit, configuration, and
 fault-injection and IOBus PCI protocol tests. The fault-injection test kills
 one service process and checks that its peer and supervisor remain responsive
 while the failed service is restarted and the surviving worker process is
 terminated.
 - `make clean` removes generated artifacts.
+
+
+## PCI BAR resource leases
+
+The FreeBSD-only `libiobus_pci_resource.a` library wraps the kernel's
+per-open PCI BAR lease ioctls. A driver service opens `/dev/pci`, reserves an
+unattached device BAR, performs bounded register reads/writes, and releases
+the lease. The kernel pins the NewBus device while a lease exists and
+automatically releases remaining leases when the descriptor closes.
+
+Use a separate UID for each driver service and grant that UID access to
+`/dev/pci` through a restrictive devfs rule. Do not share the same UID between
+unrelated drivers. The legacy PCI configuration write ioctl remains restricted
+to `PRIV_DRIVER`; the lease API does not grant that privilege.
+
+This API is only for BAR register access. It does not provide DMA or
+interrupt/MSI/MSI-X isolation and is not enough to run a Wi-Fi driver outside
+the kernel. See `Arwin/XUL/iobus/Kernel/Support/pci/README.md` for its exact
+limits and the remaining work.
 
 ## Service configuration
 
