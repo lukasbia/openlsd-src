@@ -195,12 +195,17 @@ int main(int argc, char **argv)
             fprintf(stderr, "duplicate endpoint configuration was accepted\n");
             return 1;
         }
+        duplicate[0].drop_privileges = 1;
         if (geteuid() != 0) {
-            duplicate[0].drop_privileges = 1;
+            duplicate[0].run_uid = 1;
+            duplicate[0].run_gid = 1;
             if (microx_supervisor_run(duplicate, 1) == 0 || errno != EPERM) {
                 fprintf(stderr, "unprivileged supervisor accepted UID/GID drop\n");
                 return 1;
             }
+        } else if (microx_supervisor_run(duplicate, 1) == 0 || errno != EINVAL) {
+            fprintf(stderr, "supervisor accepted root as an isolated service identity\n");
+            return 1;
         }
     }
     if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }

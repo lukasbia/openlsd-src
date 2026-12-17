@@ -385,12 +385,12 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             specs[i].endpoint == 0) {
             failure_errno = EINVAL; failed = 1; break;
         }
+        if (specs[i].drop_privileges && geteuid() != 0) {
+            failure_errno = EPERM; failed = 1; break;
+        }
         if (specs[i].drop_privileges &&
             (specs[i].run_uid == 0 || specs[i].run_gid == 0)) {
             failure_errno = EINVAL; failed = 1; break;
-        }
-        if (specs[i].drop_privileges && geteuid() != 0) {
-            failure_errno = EPERM; failed = 1; break;
         }
         for (j = 0; j < i; j++) {
             if (specs[i].endpoint == specs[j].endpoint ||
