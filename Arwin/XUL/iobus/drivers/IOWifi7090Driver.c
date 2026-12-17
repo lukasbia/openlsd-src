@@ -183,7 +183,8 @@ IOWifi7090BackendRegister(const struct IOWifi7090Backend *backend)
 	    backend->attach == NULL || backend->detach == NULL ||
 	    backend->vendor < IOWIFI7090_VENDOR_INTEL ||
 	    backend->vendor >= IOWIFI7090_VENDOR_UNKNOWN ||
-	    ((backend->start == NULL) != (backend->stop == NULL)))
+	    ((backend->start == NULL) != (backend->stop == NULL)) ||
+	    ((backend->suspend == NULL) != (backend->resume == NULL)))
 		return (EINVAL);
 
 	error = ENOSPC;
@@ -362,6 +363,26 @@ IOWifi7090Stop(struct IOWifi7090Instance *instance)
 	if (error == 0)
 		instance->started = false;
 	return (error);
+}
+
+int
+IOWifi7090Suspend(struct IOWifi7090Instance *instance)
+{
+	if (instance == NULL)
+		return (EINVAL);
+	if (instance->backend->suspend == NULL)
+		return (0);
+	return (instance->backend->suspend(instance, instance->backend_context));
+}
+
+int
+IOWifi7090Resume(struct IOWifi7090Instance *instance)
+{
+	if (instance == NULL)
+		return (EINVAL);
+	if (instance->backend->resume == NULL)
+		return (0);
+	return (instance->backend->resume(instance, instance->backend_context));
 }
 
 int
