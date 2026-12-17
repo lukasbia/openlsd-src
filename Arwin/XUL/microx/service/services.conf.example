@@ -5,18 +5,18 @@
 # name endpoint socket-path uid gid program [arg ...]
 # echo 1 /var/run/microx/echo/endpoint.sock 1001 1001 /usr/local/libexec/microx/echo /var/run/microx/echo/endpoint.sock 1
 
-# Optional FreeBSD isolated PCI driver pair. Enable leases explicitly as
-# administrator: sysctl hw.pci.user_lease_enable=1. Use one non-root UID/GID
-# per driver, shared only by that driver's broker and service. The supervisor
-# remains root so the broker can open /dev/pci and the driver launcher can
-# inherit a private descriptor before dropping credentials.
+# Optional FreeBSD isolated PCI driver. Enable leases explicitly as
+# administrator: sysctl hw.pci.user_lease_enable=1. The supervisor remains
+# root for the launcher; the launcher opens /dev/pci, passes it as FD 3, drops
+# to a dedicated non-root UID/GID, and execs the driver. Use a unique UID/GID
+# for each driver service and a private socket directory owned by that user.
 #
-# mkdir -p /var/run/iobus/intel /var/run/microx/intel
-# chown 1101:1101 /var/run/iobus/intel /var/run/microx/intel
-# chmod 0750 /var/run/iobus/intel /var/run/microx/intel
-# iobus-pci-intel 1337 /var/run/iobus/intel/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/intel/pci.sock 1337 1101 1101
+# mkdir -p /var/run/microx/intel
+# chown 1101:1101 /var/run/microx/intel
+# chmod 0750 /var/run/microx/intel
 # intel-wifi 2101 /var/run/microx/intel/endpoint.sock - - /usr/local/sbin/iobus_pci_driver_exec 1101 1101 /usr/local/libexec/openlsd/intel-wifi-service /var/run/microx/intel/endpoint.sock 2101
 #
-# The driver receives IOBUS_PCI_FD=3. Use IOBusPCIResourceOpenFD() with that
-# descriptor for BAR leases. The descriptor belongs to the driver process;
-# process exit closes it and triggers kernel lease cleanup.
+# The driver receives IOBUS_PCI_FD=3. Use IOBusPCIResourceEnumerate(),
+# IOBusPCIResourceReadConfig(), and IOBusPCIResourceOpenFD() with that
+# descriptor. Process exit closes the descriptor and triggers kernel lease
+# cleanup. No direct /dev/pci permission is given to the unprivileged driver.
