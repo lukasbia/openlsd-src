@@ -307,6 +307,17 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
 }
 
 static void
+cleanup_service_socket(const struct microx_service_spec *spec)
+{
+    struct stat st;
+    uid_t owner = spec->drop_privileges ? spec->run_uid : geteuid();
+
+    if (lstat(spec->socket_path, &st) == 0 && S_ISSOCK(st.st_mode) &&
+        st.st_uid == owner)
+        (void)unlink(spec->socket_path);
+}
+
+static void
 add_ms(struct timespec *ts, unsigned ms)
 {
     ts->tv_sec += ms / 1000;
@@ -345,6 +356,15 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
         }
         if (failed) break;
+        {
+            struct stat socket_st;
+            if (lstat(specs[i].socket_path, &socket_st) == 0) {
+                failure_errno = EADDRINUSE; failed = 1; break;
+            }
+            if (errno != ENOENT) {
+                failure_errno = errno; failed = 1; break;
+            }
+        }
     }
     for (i = 0; i < count && !failed; i++) {
         if (start_child(&specs[i], &states[i]) < 0) {
@@ -367,7 +387,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             p = waitpid(states[i].pid, &status, WNOHANG);
             if (p == states[i].pid) {
                 states[i].pid = 0;
-                (void)unlink(specs[i].socket_path);
+                cleanup_service_socket(&specs[i]);
                 states[i].next_start = now;
                 add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
@@ -391,6 +411,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             while (waitpid(states[i].pid, NULL, 0) < 0 && errno == EINTR) {}
         }
     }
+    for (i = 0; i < count; i++)
+        cleanup_service_socket(&specs[i]);
     free(states);
     if (failed) { errno = failure_errno ? failure_errno : ECHILD; return -1; }
     return 0;
