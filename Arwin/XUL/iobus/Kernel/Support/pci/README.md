@@ -82,7 +82,9 @@ through the following OpenLSD ioctls:
   disabled.
 
 Leases are disabled by default. An administrator must explicitly set
-`hw.pci.user_lease_enable=1`.
+`hw.pci.user_lease_enable=1` before binding or leasing a device. Setting it
+back to zero blocks new bindings, leases, and BAR I/O while still permitting
+lease release and close-time cleanup.
 
 ## Crash-safe driver descriptor handoff
 
