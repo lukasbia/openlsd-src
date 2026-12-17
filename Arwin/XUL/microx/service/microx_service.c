@@ -230,9 +230,8 @@ send_packet(int fd, uint16_t type, uint32_t endpoint, uint64_t id,
     int32_t status, const void *payload, size_t size, int timeout_ms)
 {
     unsigned char *packet;
-    struct timespec start, now;
+    struct timespec start;
     ssize_t n;
-    int64_t elapsed_ns, elapsed_ms;
     int remaining;
 
     if (size > MICROX_IPC_MAX_PAYLOAD || (size && payload == NULL)) {
@@ -271,20 +270,8 @@ send_packet(int fd, uint16_t type, uint32_t endpoint, uint64_t id,
             free(packet);
             return -1;
         }
-        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) {
-            free(packet);
-            return -1;
-        }
-        elapsed_ns = (int64_t)(now.tv_sec - start.tv_sec) * 1000000000LL +
-            (int64_t)(now.tv_nsec - start.tv_nsec);
-        elapsed_ms = (elapsed_ns + 999999LL) / 1000000LL;
-        if (elapsed_ms >= timeout_ms) {
-            free(packet);
-            errno = ETIMEDOUT;
-            return -1;
-        }
-        remaining = timeout_ms - (int)elapsed_ms;
-        if (wait_fd(fd, POLLOUT, remaining) < 0) {
+        if (remaining_timeout(&start, timeout_ms, &remaining) < 0 ||
+            wait_fd(fd, POLLOUT, remaining) < 0) {
             free(packet);
             return -1;
         }
