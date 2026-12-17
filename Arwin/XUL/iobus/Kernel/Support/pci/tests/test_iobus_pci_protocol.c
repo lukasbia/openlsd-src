@@ -14,6 +14,7 @@ main(void)
     struct iobus_pci_device source[2], result[2];
     size_t written, count;
     uint32_t next, generation, value;
+    uint64_t lease_id, lease_length, bar_value;
     int done;
 
     memset(&request, 0, sizeof(request));
@@ -24,10 +25,10 @@ main(void)
     assert(IOBusPCIDecodeRequest(wire, IOBUS_PCI_REQUEST_SIZE, &decoded) == 0);
     assert(decoded.operation == IOBUS_PCI_OP_ENUMERATE && decoded.limit == 2);
 
-    wire[24] = 0;
-    wire[25] = 0;
-    wire[26] = 0;
-    wire[27] = IOBUS_PCI_MAX_PAGE + 1;
+    wire[28] = 0;
+    wire[29] = 0;
+    wire[30] = 0;
+    wire[31] = IOBUS_PCI_MAX_PAGE + 1;
     assert(IOBusPCIDecodeRequest(wire, IOBUS_PCI_REQUEST_SIZE, &decoded) < 0);
     assert(errno == EINVAL);
 
@@ -73,5 +74,52 @@ main(void)
         (int)IOBUS_PCI_REQUEST_SIZE);
     request.width = 3;
     assert(IOBusPCIEncodeRequest(wire, sizeof(wire), &request) < 0);
+
+    memset(&request, 0, sizeof(request));
+    request.operation = IOBUS_PCI_OP_LEASE_BAR;
+    request.domain = 1;
+    request.bus = 2;
+    request.device = 3;
+    request.function = 1;
+    request.reg = 2;
+    request.flags = 1;
+    assert(IOBusPCIEncodeRequest(wire, sizeof(wire), &request) ==
+        (int)IOBUS_PCI_REQUEST_SIZE);
+    assert(IOBusPCIDecodeRequest(wire, IOBUS_PCI_REQUEST_SIZE, &decoded) == 0);
+    assert(decoded.operation == IOBUS_PCI_OP_LEASE_BAR &&
+        decoded.reg == 2 && decoded.flags == 1);
+    request.reg = 6;
+    assert(IOBusPCIEncodeRequest(wire, sizeof(wire), &request) < 0);
+
+    memset(&request, 0, sizeof(request));
+    request.operation = IOBUS_PCI_OP_UNLEASE_BAR;
+    request.lease_id = UINT64_C(0x1122334455667788);
+    assert(IOBusPCIEncodeRequest(wire, sizeof(wire), &request) ==
+        (int)IOBUS_PCI_REQUEST_SIZE);
+    assert(IOBusPCIDecodeRequest(wire, IOBUS_PCI_REQUEST_SIZE, &decoded) == 0);
+    assert(decoded.lease_id == request.lease_id);
+
+    memset(&request, 0, sizeof(request));
+    request.operation = IOBUS_PCI_OP_BAR_IO;
+    request.width = 4;
+    request.offset = 0x20;
+    request.flags = IOBUS_PCI_BAR_READ;
+    request.lease_id = 9;
+    assert(IOBusPCIEncodeRequest(wire, sizeof(wire), &request) ==
+        (int)IOBUS_PCI_REQUEST_SIZE);
+    assert(IOBusPCIDecodeRequest(wire, IOBUS_PCI_REQUEST_SIZE, &decoded) == 0);
+    assert(decoded.offset == 0x20 && decoded.width == 4);
+    request.offset = 0x21;
+    assert(IOBusPCIEncodeRequest(wire, sizeof(wire), &request) < 0);
+
+    assert(IOBusPCIEncodeLease(wire, sizeof(wire), 17, 4096) == 24);
+    assert(IOBusPCIDecodeLease(wire, 24, &lease_id, &lease_length) == 0);
+    assert(lease_id == 17 && lease_length == 4096);
+    assert(IOBusPCIEncodeUnlease(wire, sizeof(wire)) == 8);
+    assert(IOBusPCIDecodeUnlease(wire, 8) == 0);
+    assert(IOBusPCIEncodeBarValue(wire, sizeof(wire),
+        UINT64_C(0x123456789abcdef0)) == 24);
+    assert(IOBusPCIDecodeBarValue(wire, 24, &bar_value) == 0);
+    assert(bar_value == UINT64_C(0x123456789abcdef0));
     return 0;
 }
