@@ -65,7 +65,8 @@ IOBusPCIResourceEnumerate(int pci_fd, struct pci_conf *records,
         errno = EPROTO;
         return -1;
     }
-    if (request.num_matches > capacity) {
+    if (request.num_matches > capacity ||
+        (request.status == PCI_GETCONF_MORE_DEVS && request.offset <= offset)) {
         errno = EPROTO;
         return -1;
     }
