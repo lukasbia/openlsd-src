@@ -15,7 +15,8 @@ building the library, runner, echo example, and tests:
 - `make example_echo_service` builds the sample service.
 - `make iobus_pci_client` builds the portable PCI broker client.
 - On FreeBSD, `make iobus_pci_broker` builds the privileged PCI configuration service.
-- On FreeBSD, `make libiobus_pci_resource.a` builds the direct per-open PCI BAR lease client library.
+- On FreeBSD, `make libiobus_pci_resource.a` builds the PCI BAR lease client library.
+- On FreeBSD, `make iobus_pci_driver_exec` builds the privileged descriptor-handoff launcher.
 - `make test` builds and runs transport, restart-limit, configuration, and
 fault-injection and IOBus PCI protocol tests. The fault-injection test kills
 one service process and checks that its peer and supervisor remain responsive
@@ -26,44 +27,50 @@ terminated.
 
 ## PCI BAR resource leases
 
-The FreeBSD kernel provides per-open BAR leases through `/dev/pci`. Only
-PCIe functions with supported Function Level Reset (FLR) can be leased. The
-kernel resets a function before granting and releasing the BAR, disables bus
-mastering, masks INTx/MSI/MSI-X, and pins the NewBus device while the lease is
-active. A failed release reset leaves the device pinned rather than returning
-potentially stale DMA state to a kernel driver.
+The FreeBSD kernel provides per-open BAR leases. Only PCIe functions with
+supported Function Level Reset (FLR) can be leased. The kernel resets a
+function before granting and releasing the BAR, disables bus mastering, masks
+INTx/MSI/MSI-X, and pins the NewBus device while the lease is active. If the
+release reset fails, the device remains pinned rather than returning
+potentially stale state to a kernel driver.
 
-Enable the feature explicitly as administrator with
-`sysctl hw.pci.user_lease_enable=1`. It is disabled by default. The direct
-`libiobus_pci_resource.a` client is intended for privileged diagnostics.
-Normal driver services should use `IOBusPCIBrokerClient.h` over MicroX IPC;
-the broker owns the `/dev/pci` descriptor, and the driver receives only
-enumeration, configuration reads, BAR lease, and bounded register-I/O
-operations.
+Enable leases explicitly as administrator with
+`sysctl hw.pci.user_lease_enable=1`. They are disabled by default.
 
-Run one broker instance per driver service. Give each broker and its matching
-driver a distinct non-root UID/GID and a private socket directory owned by
-that identity. The broker starts as root, opens `/dev/pci`, then drops to the
-driver identity. MicroX authenticates peers by effective UID, so unrelated
-services must not share that UID. The driver does not need direct permission
-to open `/dev/pci`.
+Use `iobus_pci_driver_exec` to launch each isolated driver. Configure that
+service with UID/GID `- -` so the supervisor starts the launcher as root. The
+launcher opens `/dev/pci`, puts the descriptor at FD 3, sets
+`IOBUS_PCI_FD=3`, drops supplementary groups/GID/UID, and execs the driver.
+The driver calls `IOBusPCIResourceOpenFD()` from
+`IOBusPCIResourceClient.h` to acquire a BAR lease. The kernel ties leases to
+the inherited open-file description, so when the driver process and its
+workers exit, the final descriptor close triggers lease cleanup. The driver
+does not receive a raw BAR mapping and does not need direct `/dev/pci`
+permissions.
 
-Example broker record (replace paths and IDs; add a matching driver service
-under the same UID/GID):
+The optional `iobus_pci_broker` remains a separate discovery service for PCI
+enumeration and bounded configuration reads only. It does not own BAR leases.
+Use a private socket path and a distinct non-root UID/GID for each driver and
+its matching discovery broker, because MicroX authenticates peers by
+effective UID.
+
+Example supervisor records (replace the paths, UIDs, GIDs, and driver program):
 
 ```text
 iobus-pci-intel 1337 /var/run/iobus/intel/pci.sock - - /usr/local/sbin/iobus_pci_broker /var/run/iobus/intel/pci.sock 1337 1101 1101
+intel-wifi 2101 /var/run/microx/intel/endpoint.sock - - /usr/local/sbin/iobus_pci_driver_exec 1101 1101 /usr/local/libexec/openlsd/intel-wifi-service /var/run/microx/intel/endpoint.sock 2101
 ```
 
-The client API exposes `IOBusPCIBrokerLeaseBar()`,
-`IOBusPCIBrokerReadBar()`, `IOBusPCIBrokerWriteBar()`, and
-`IOBusPCIBrokerUnleaseBar()`. The kernel enforces lease ownership on the
-broker's descriptor. The driver never receives a BAR mapping or raw PCI
-configuration-write capability.
+The driver can use `IOBusPCIBrokerEnumerate()` and
+`IOBusPCIBrokerReadConfig()` against its matching discovery socket, and
+`IOBusPCIResourceOpenFD()`, `IOBusPCIResourceRead()`,
+`IOBusPCIResourceWrite()`, and `IOBusPCIResourceClose()` for its own BAR.
+Do not use a broker-held lease: a broker outlives a crashed driver and would
+keep its open-file lease alive.
 
-This is still not a complete hardware-driver framework. It provides no DMA
+This is not yet a complete hardware-driver framework. It provides no DMA
 buffers or IOMMU domains, no user-space interrupt/MSI/MSI-X delivery, and no
-firmware or power-management lifecycle. DMA and interrupt-dependent drivers
+firmware or power-management lifecycle. DMA- and interrupt-dependent drivers
 such as Wi-Fi must remain in the kernel until those facilities are
 implemented and tested.
 
