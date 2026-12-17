@@ -126,6 +126,17 @@ unlink_bound_socket(const char *path, const struct stat *bound)
 }
 
 static int
+set_cloexec(int fd)
+{
+    int flags;
+
+    flags = fcntl(fd, F_GETFD);
+    if (flags < 0)
+        return -1;
+    return fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
+}
+
+static int
 set_nosigpipe(int fd)
 {
 #ifdef SO_NOSIGPIPE
@@ -326,7 +337,9 @@ microx_service_serve(const char *path, uint32_t endpoint,
     if (errno != ENOENT) return -1;
     listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (listener < 0) return -1;
-    if (set_nosigpipe(listener) < 0) { saved = errno; close(listener); errno = saved; return -1; }
+    if (set_cloexec(listener) < 0 || set_nosigpipe(listener) < 0) {
+        saved = errno; close(listener); errno = saved; return -1;
+    }
     /*
      * Do not unlink on bind failure: the path may belong to another service.
      * Once bound, record the inode and only remove that exact socket later.
@@ -384,7 +397,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
             errno = saved;
             return -1;
         }
-        if (set_nosigpipe(client) == 0)
+        if (set_cloexec(client) == 0 && set_nosigpipe(client) == 0)
             (void)handle_client(client, endpoint, handler, context);
         close(client);
         if (service_stop)
@@ -413,7 +426,9 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
     if (make_address(path, &sun, &len) < 0) return -1;
     fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (fd < 0) return -1;
-    if (set_nosigpipe(fd) < 0) { saved = errno; close(fd); errno = saved; return -1; }
+    if (set_cloexec(fd) < 0 || set_nosigpipe(fd) < 0) {
+        saved = errno; close(fd); errno = saved; return -1;
+    }
     flags = fcntl(fd, F_GETFL, 0);
     if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
         goto fail;
