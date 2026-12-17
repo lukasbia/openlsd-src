@@ -2551,6 +2551,13 @@ device_probe(device_t dev)
 
 	bus_topo_assert();
 
+	/*
+	 * Do not probe or attach a device while a user-space resource lease
+	 * pins it.  Check before changing the device state so a later probe
+	 * can proceed normally after the lease is released.
+	 */
+	if (dev->busy > 0)
+		return (EBUSY);
 	if (dev->state >= DS_ALIVE)
 		return (-1);
 
