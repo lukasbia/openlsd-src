@@ -2552,9 +2552,9 @@ device_probe(device_t dev)
 	bus_topo_assert();
 
 	/*
-	 * Do not probe or attach a device while a user-space resource lease
-	 * pins it.  Check before changing the device state so a later probe
-	 * can proceed normally after the lease is released.
+	 * Do not probe or attach a device while a delegated PCI descriptor or
+	 * BAR lease pins it.  Check before changing the device state so a later
+	 * probe can proceed normally after the reservation is released.
 	 */
 	if (dev->busy > 0)
 		return (EBUSY);
@@ -2626,9 +2626,9 @@ device_attach(device_t dev)
 	int error;
 
 	/*
-	 * A per-open user-space resource lease may pin an unattached device
-	 * while its BAR is owned by /dev/pci.  Do not bind a kernel driver to
-	 * that device until the lease is released.
+	 * A delegated PCI descriptor or per-open BAR lease may pin an unattached
+	 * device while /dev/pci owns its resources.  Do not bind a kernel driver
+	 * to that device until the reservation is released.
 	 */
 	if (dev->busy > 0)
 		return (EBUSY);
