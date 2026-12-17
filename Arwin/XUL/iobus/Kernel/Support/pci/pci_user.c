@@ -378,8 +378,7 @@ pci_user_device_bound_by_other(struct pci_user_file *file,
  * This ioctl is intentionally not delegated to the driver process.
  */
 static int
-pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request,
-    struct thread *td)
+pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 {
 	struct pci_user_file *other;
 	device_t pcidev;
@@ -2015,7 +2014,7 @@ getconfexit:
 			error = EPERM;
 			break;
 		}
-		error = pci_user_bind_file(user_file, user_bind, td);
+		error = pci_user_bind_file(user_file, user_bind);
 		break;
 
 	case PCIOCUSERLEASE:
