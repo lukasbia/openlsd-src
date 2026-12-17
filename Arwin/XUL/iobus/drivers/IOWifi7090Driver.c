@@ -173,9 +173,11 @@ IOWifi7090BackendRegister(const struct IOWifi7090Backend *backend)
 	int error;
 
 	if (backend == NULL || backend->name == NULL ||
-	    backend->probe == NULL || backend->attach == NULL ||
-	    backend->detach == NULL ||
-	    backend->vendor == IOWIFI7090_VENDOR_UNKNOWN)
+	    backend->name[0] == '\0' || backend->probe == NULL ||
+	    backend->attach == NULL || backend->detach == NULL ||
+	    backend->vendor < IOWIFI7090_VENDOR_INTEL ||
+	    backend->vendor >= IOWIFI7090_VENDOR_UNKNOWN ||
+	    ((backend->start == NULL) != (backend->stop == NULL)))
 		return (EINVAL);
 
 	error = ENOSPC;
