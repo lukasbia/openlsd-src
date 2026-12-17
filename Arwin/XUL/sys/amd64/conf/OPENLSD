@@ -14,6 +14,8 @@ device iowifi
 device rtwn
 device rtwn_pci
 device rtwnfw
+device iwm
+device iwmfw
 
 # Storage controllers and peripherals
 nodevice fdc, ahci, ata, mvs, siis
@@ -32,7 +34,7 @@ nodevice fxp, gem, jme, lge, msk, nfe, nge, re, rl, sge, sis, sk, ste, stge, vge
 # GENERIC already provides the 802.11 protocol stack for I/O Bus drivers.
 nodevice ath, ath_hal, ath_rate_sample, ipw, iwi, iwn, malo, mwl, ral, wpi
 # Keep imported Intel, Realtek, and USB WLAN drivers disabled; I/O Bus owns WLAN.
-nodevice iwm, rtwn_usb, rsu, rum, run, uath, upgt, ural, urtw, zyd
+nodevice rtwn_usb, rsu, rum, run, uath, upgt, ural, urtw, zyd
 nodevice netmap
 
 # Graphics and display hardware
