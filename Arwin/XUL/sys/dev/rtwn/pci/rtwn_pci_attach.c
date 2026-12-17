@@ -642,6 +642,7 @@ rtwn_pci_attach(device_t dev)
 	    (rid != 0 ? 0 : RF_SHAREABLE));
 	if (pc->irq == NULL) {
 		device_printf(dev, "can't map interrupt\n");
+		error = ENXIO;
 		goto detach;
 	}
 
