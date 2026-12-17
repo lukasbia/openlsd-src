@@ -8,7 +8,10 @@
 #ifndef IOBUS_PCI_RESOURCE_CLIENT_H
 #define IOBUS_PCI_RESOURCE_CLIENT_H
 
+#include <stddef.h>
 #include <stdint.h>
+
+struct pci_conf;
 
 struct IOBusPCIResource {
     int fd;
@@ -22,6 +25,12 @@ struct IOBusPCIResource {
 int IOBusPCIResourceOpenFD(struct IOBusPCIResource *resource,
     int pci_fd, uint32_t domain, uint8_t bus, uint8_t device,
     uint8_t function, uint32_t bar, uint32_t access, uint64_t *length);
+int IOBusPCIResourceEnumerate(int pci_fd, struct pci_conf *records,
+    size_t capacity, uint32_t offset, uint32_t generation, size_t *count,
+    uint32_t *next_offset, uint32_t *next_generation, int *done);
+int IOBusPCIResourceReadConfig(int pci_fd, uint32_t domain, uint8_t bus,
+    uint8_t device, uint8_t function, uint16_t reg, uint8_t width,
+    uint32_t *value);
 int IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     const char *device_path, uint32_t domain, uint8_t bus, uint8_t device,
     uint8_t function, uint32_t bar, uint32_t access, uint64_t *length);
