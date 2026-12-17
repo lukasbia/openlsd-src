@@ -50,7 +50,36 @@ struct IOWifi7090USBSoftc {
  * non-wireless devices and asks registered backends for exact VID/PID matches.
  */
 static const STRUCT_USB_HOST_ID iowifi7090_usb_devs[] = {
-	{ USB_IFACE_CLASS(0xff) }
+	/* Realtek and OEM vendor IDs; chipset probe performs VID/PID matching. */
+	{ USB_VENDOR(0x0bda) },
+	{ USB_VENDOR(0x07b8) },
+	{ USB_VENDOR(0x0b05) },
+	{ USB_VENDOR(0x13d3) },
+	{ USB_VENDOR(0x050d) },
+	{ USB_VENDOR(0x04f2) },
+	{ USB_VENDOR(0x07aa) },
+	{ USB_VENDOR(0x2001) },
+	{ USB_VENDOR(0x7392) },
+	{ USB_VENDOR(0x4855) },
+	{ USB_VENDOR(0x06f8) },
+	{ USB_VENDOR(0x0e66) },
+	{ USB_VENDOR(0x103c) },
+	{ USB_VENDOR(0x0846) },
+	{ USB_VENDOR(0x9846) },
+	{ USB_VENDOR(0x0eb0) },
+	{ USB_VENDOR(0x2019) },
+	{ USB_VENDOR(0x0df6) },
+	{ USB_VENDOR(0x2357) },
+	{ USB_VENDOR(0x20f4) },
+	{ USB_VENDOR(0x0586) },
+	{ USB_VENDOR(0x056e) },
+	{ USB_VENDOR(0x2c4e) },
+	{ USB_VENDOR(0x13b1) },
+	{ USB_VENDOR(0x04bb) },
+	{ USB_VENDOR(0x0411) },
+	{ USB_VENDOR(0x0409) },
+	{ USB_VENDOR(0x1740) },
+	{ USB_VENDOR(0x2604) }
 };
 
 static void
