@@ -2,7 +2,8 @@
 # OPENLSD -- OpenLSD kernel configuration for FreeBSD/amd64
 #
 # Retains ACPI, PCI, USB, HID, keyboard, mouse, and serial-console support.
-# Other imported hardware drivers are excluded from this kernel configuration.
+# Other imported hardware drivers are excluded; selected WLAN chipset engines
+# are compiled only as I/O Bus backends, not standalone bus drivers.
 #
 include GENERIC
 ident OPENLSD
