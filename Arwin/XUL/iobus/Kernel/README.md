@@ -78,6 +78,8 @@ OpenLSD per-open BAR lease interface in `sys/pciio.h` and
 - Legacy raw BAR mapping and unleased BAR-I/O ioctls now fail with
   `ENOTSUP`. Raw PCI configuration writes require `PRIV_DRIVER`.
 
+Leases are disabled by default. An administrator must explicitly set
+`hw.pci.user_lease_enable=1` after configuring the device and devfs access.
 The user-space wrapper is `IOBusPCIResourceClient.h/.c`; on FreeBSD it is
 built as `libiobus_pci_resource.a` by the MicroX service Makefile. Driver
 services can use it to reserve and access a BAR without receiving a raw
