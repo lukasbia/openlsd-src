@@ -64,9 +64,10 @@ through the following OpenLSD ioctls:
 - `PCIOCUSERUNLEASE` releases one lease. Closing the final descriptor
   reference releases all remaining leases. A file is limited to 32 leases.
 - If reset, quiescing, or rollback fails during lease setup or release,
-  the kernel keeps the device busy and retains a quarantine record. If a BAR
-  resource was allocated, its resource handle is retained as well; it is not
-  returned to NewBus while hardware state is uncertain.
+  the kernel keeps the device busy and retains quarantine records. Every
+  outstanding BAR lease for that function is invalidated and quarantined
+  together; allocated resource handles are retained rather than returned to
+  NewBus while hardware state is uncertain.
   Further lease attempts for that same PCI function are rejected while the
   quarantine record exists.
 - The read-only `hw.pci.user_lease_quarantine_count` sysctl reports how many
