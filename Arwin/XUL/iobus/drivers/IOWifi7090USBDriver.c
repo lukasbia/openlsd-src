@@ -46,7 +46,7 @@ struct IOWifi7090USBSoftc {
 };
 
 /*
- * Match all host-mode USB interfaces at the PnP layer. probe() below rejects
+ * Match known Realtek/OEM vendors at the PnP layer. probe() below rejects
  * non-wireless devices and asks registered backends for exact VID/PID matches.
  */
 static const STRUCT_USB_HOST_ID iowifi7090_usb_devs[] = {
