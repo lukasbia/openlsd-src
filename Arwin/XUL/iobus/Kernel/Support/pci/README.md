@@ -20,8 +20,8 @@ device, then resets supplementary groups and drops to the configured
 non-root UID/GID before accepting IPC. FreeBSD's PCI character-device open
 path may reject writable opens at elevated securelevel; start this broker
 before raising securelevel or use a future kernel-native broker interface.
-The open descriptor remains private to the broker. Its only RPC handlers are enumeration and bounded configuration
-reads. The socket directory must be owned by the service UID/GID, owner
+The open descriptor remains private to the broker. Its only RPC handlers are
+enumeration and bounded configuration reads. The socket directory must be owned by the service UID/GID, owner
 writable, and not group/world writable. MicroX also enforces same-effective-UID
 peer authentication.
 
@@ -58,13 +58,25 @@ The library API in `IOBusPCIBrokerClient.h` is intended for driver services.
 The protocol codec has portable unit tests and does not require FreeBSD
 headers.
 
+## Kernel-side BAR guard
+
+The imported `pci_user.c` now rejects `PCIOCBARMMAP` and `PCIOCBARIO`
+requests when the target PCI function has an attached kernel driver. The
+attached-state check and each BAR operation run under the PCI topology lock,
+preventing a NewBus attach/detach transition from racing an individual raw BAR
+operation. This protects bound kernel drivers from the legacy `/dev/pci`
+resource path.
+
+This is not a persistent lease. An unattached device can still be accessed by
+a process that has permission to open `/dev/pci` read/write, and the MicroX
+broker does not currently forward BAR operations. Keep `/dev/pci` restricted
+to root.
+
 ## Not yet implemented
 
-This broker is a first PCI discovery/configuration boundary, not a complete
-user-space driver framework. It does not grant or map BAR resources, allocate
-DMA-safe memory, establish IOMMU domains, route interrupts/MSI/MSI-X, quiesce
-or detach a kernel driver, or provide hot-unplug lifetime handles. Those
-operations require kernel-mediated resource ownership and revocation; exposing
-the legacy `PCIOCBARMMAP` or `PCIOCBARIO` ioctls directly would bypass that
-policy and is deliberately not done here. Wi-Fi drivers cannot yet be moved
-out of the kernel on the strength of this broker alone.
+This remains a PCI discovery/configuration boundary, not a complete user-space
+driver framework. It does not grant per-open BAR leases, map BAR resources
+through a revocable handle, allocate DMA-safe memory, establish IOMMU domains,
+route interrupts/MSI/MSI-X, quiesce or detach a kernel driver, or provide
+hot-unplug lifetime handles. Wi-Fi drivers cannot yet be moved out of the
+kernel on the strength of this broker alone.
