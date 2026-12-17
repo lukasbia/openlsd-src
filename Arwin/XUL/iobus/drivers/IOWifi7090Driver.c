@@ -109,20 +109,26 @@ iowifi7090_match_vendor(uint16_t vendor_id,
 }
 
 static struct IOWifi7090BackendSlot *
-iowifi7090_backend_acquire(enum IOWifi7090Vendor vendor)
+iowifi7090_backend_acquire(enum IOWifi7090Vendor vendor, u_int *cursor)
 {
 	struct IOWifi7090BackendSlot *slot;
 	u_int i;
 
+	/*
+	 * Several chipset backends may share a vendor. Keep a reference while
+	 * probe() runs so concurrent module unload cannot invalidate its ops.
+	 */
 	mtx_lock(&iowifi7090_lock);
-	for (i = 0; i < nitems(iowifi7090_backends); i++) {
+	for (i = *cursor; i < nitems(iowifi7090_backends); i++) {
 		slot = &iowifi7090_backends[i];
-		if (slot->backend != NULL && slot->backend->vendor == vendor) {
-			slot->references++;
-			mtx_unlock(&iowifi7090_lock);
-			return (slot);
-		}
+		if (slot->backend == NULL || slot->backend->vendor != vendor)
+			continue;
+		slot->references++;
+		*cursor = i + 1;
+		mtx_unlock(&iowifi7090_lock);
+		return (slot);
 	}
+	*cursor = nitems(iowifi7090_backends);
 	mtx_unlock(&iowifi7090_lock);
 	return (NULL);
 }
@@ -183,8 +189,7 @@ IOWifi7090BackendRegister(const struct IOWifi7090Backend *backend)
 	error = ENOSPC;
 	mtx_lock(&iowifi7090_lock);
 	for (i = 0; i < nitems(iowifi7090_backends); i++) {
-		if (iowifi7090_backends[i].backend != NULL &&
-		    iowifi7090_backends[i].backend->vendor == backend->vendor) {
+		if (iowifi7090_backends[i].backend == backend) {
 			error = EEXIST;
 			goto out;
 		}
@@ -235,6 +240,7 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 	struct IOWifi7090Instance *instance;
 	struct IOWifi7090BackendSlot *slot;
 	enum IOWifi7090Vendor vendor;
+	u_int cursor;
 	int error;
 
 	if (device == NULL || result == NULL)
@@ -250,29 +256,35 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 	if (vendor == IOWIFI7090_VENDOR_UNKNOWN)
 		return (ENXIO);
 
-	slot = iowifi7090_backend_acquire(vendor);
-	if (slot == NULL)
-		return (ENXIO);
-	if (slot->backend->probe(device) != 0) {
-		iowifi7090_backend_release(slot);
-		return (ENXIO);
+	/*
+	 * Probe every registered chipset backend for this vendor. A vendor may
+	 * ship many unrelated WLAN families, so vendor ID alone is insufficient.
+	 */
+	cursor = 0;
+	while ((slot = iowifi7090_backend_acquire(vendor, &cursor)) != NULL) {
+		if (slot->backend->probe(device) != 0) {
+			iowifi7090_backend_release(slot);
+			continue;
+		}
+
+		instance = malloc(sizeof(*instance), M_IOWIFI7090,
+		    M_WAITOK | M_ZERO);
+		instance->device = device;
+		instance->backend = slot->backend;
+		instance->slot = slot;
+
+		error = instance->backend->attach(instance,
+		    &instance->backend_context);
+		if (error != 0) {
+			iowifi7090_backend_release(slot);
+			free(instance, M_IOWIFI7090);
+			return (error);
+		}
+
+		*result = instance;
+		return (0);
 	}
-
-	instance = malloc(sizeof(*instance), M_IOWIFI7090,
-	    M_WAITOK | M_ZERO);
-	instance->device = device;
-	instance->backend = slot->backend;
-	instance->slot = slot;
-
-	error = instance->backend->attach(instance, &instance->backend_context);
-	if (error != 0) {
-		iowifi7090_backend_release(slot);
-		free(instance, M_IOWIFI7090);
-		return (error);
-	}
-
-	*result = instance;
-	return (0);
+	return (ENXIO);
 }
 
 void
