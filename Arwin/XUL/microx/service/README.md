@@ -47,9 +47,9 @@ supervisor entry with UID/GID `- -` so it starts the launcher as root. The
 launcher arguments are `UID GID DOMAIN BUS DEVICE FUNCTION BAR_MASK
 DRIVER [ARG ...]`. Before dropping privileges it binds the open descriptor
 with `PCIOCUSERBIND` to that single PCI function, the target non-root UID, and
-the permitted BAR mask. The kernel rejects leases for other functions or
-BARs, rejects a different UID, and prevents another open file from binding or
-leasing the same function concurrently. PCI enumeration and configuration
+the permitted BAR mask. The kernel restricts every delegated ioctl to that UID,
+rejects leases for other functions or BARs, and prevents another open file
+from binding or leasing the same function concurrently. PCI enumeration and configuration
 reads are scoped to the assigned BDF. The launcher then limits its ioctl allowlist to PCI
 discovery, config reads, and leased BAR operations, closes unrelated
 descriptors, clears the inherited environment and all supplementary groups,
