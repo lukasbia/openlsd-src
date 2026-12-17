@@ -2091,8 +2091,3 @@ rtwn_stop(struct rtwn_softc *sc)
 	RTWN_UNLOCK(sc);
 }
 
-MODULE_VERSION(rtwn, 2);
-MODULE_DEPEND(rtwn, wlan, 1, 1, 1);
-#ifndef RTWN_WITHOUT_UCODE
-MODULE_DEPEND(rtwn, firmware, 1, 1, 1);
-#endif
