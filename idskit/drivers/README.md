@@ -1,26 +1,25 @@
 # IDS Drivers
 
-This directory is the home for hardware support modules used by XUL through
-IDS. Add device-specific drivers here, including support for:
+This directory is reserved for XUL/IDS hardware-specific drivers.
 
-- Wi-Fi and other wireless network adapters
-- Ethernet network controllers
+Add device-support implementations here, for example:
+
+- Wi-Fi adapters and wireless chipsets
+- Ethernet network adapters
 - Bluetooth controllers
-- Graphics and display devices
-- Storage controllers and devices
+- Graphics and display adapters
 - Audio devices
-- Input devices such as keyboards, mice, and touchpads
-- USB devices and other peripherals
+- Storage controllers and devices
+- Keyboards, mice, touchpads, and other input devices
+- Other vendor- or chipset-specific peripherals
 
-Organize new drivers by subsystem or device family, then by vendor or chipset
-when that makes the source easier to maintain. Keep each driver with its
-headers, firmware-loading support, and build metadata.
+Organize drivers by device class and, where useful, by vendor or chipset.
+Each driver should register with the IDS kernel device/service model.
 
-The existing `acpica/`, `pci/`, and `usb/` trees are imported FreeBSD
-platform and bus-support code. They are retained as supporting infrastructure;
-they are not a complete set of XUL-specific Wi-Fi, Bluetooth, graphics, or
-other device drivers. New XUL/IDS hardware drivers should be added alongside
-these support components in this directory.
+The previously imported ACPI, PCI, and USB source trees have been moved to
+`Kernel/Support/`. That directory holds existing FreeBSD-derived platform,
+bus, and controller support; it is separate from the destination for new
+XUL/IDS device drivers.
 
-A driver should integrate with IDS's kernel device/service model rather than
-creating a separate device registry.
+No Wi-Fi driver is added by this reorganization. Add actual chipset-specific
+Wi-Fi source code here when it is available.
