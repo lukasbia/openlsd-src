@@ -200,8 +200,10 @@ struct pci_user_file {
 	u_int lease_count;
 	uid_t bound_uid;
 	struct pcisel bound_sel;
+	device_t bound_dev;
 	uint32_t bound_bar_mask;
 	bool policy_bound;
+	bool bound_busy;
 };
 
 TAILQ_HEAD(pci_user_bound_file_head, pci_user_file);
@@ -267,6 +269,10 @@ pci_user_file_dtor(void *arg)
 			else
 				pci_user_quarantine_lease(lease);
 		}
+	}
+	if (file->bound_busy) {
+		device_unbusy(file->bound_dev);
+		file->bound_busy = false;
 	}
 	bus_topo_unlock();
 	free(file, M_DEVBUF);
@@ -425,10 +431,14 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 			return (EBUSY);
 	}
 
+	if (device_busy(pcidev) != 0)
+		return (EBUSY);
 	file->bound_uid = target_uid;
 	file->bound_sel = request->pub_sel;
+	file->bound_dev = pcidev;
 	file->bound_bar_mask = request->pub_bar_mask;
 	file->policy_bound = true;
+	file->bound_busy = true;
 	TAILQ_INSERT_TAIL(&pci_user_bound_files, file, bound_link);
 	return (0);
 }
