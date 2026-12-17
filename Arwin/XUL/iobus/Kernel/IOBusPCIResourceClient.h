@@ -19,6 +19,9 @@ struct IOBusPCIResource {
 #define IOBUS_PCI_RESOURCE_READ_ONLY 0u
 #define IOBUS_PCI_RESOURCE_READ_WRITE 1u
 
+int IOBusPCIResourceOpenFD(struct IOBusPCIResource *resource,
+    int pci_fd, uint32_t domain, uint8_t bus, uint8_t device,
+    uint8_t function, uint32_t bar, uint32_t access, uint64_t *length);
 int IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     const char *device_path, uint32_t domain, uint8_t bus, uint8_t device,
     uint8_t function, uint32_t bar, uint32_t access, uint64_t *length);
