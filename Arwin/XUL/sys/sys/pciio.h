@@ -170,6 +170,34 @@ struct pci_bar_ioreq {
 #define	PCIIO_BAR_MMAP_RW	0x04
 #define	PCIIO_BAR_MMAP_ACTIVATE	0x08
 
+/*
+ * OpenLSD per-open PCI BAR lease ABI.  A lease owns one BAR resource until
+ * explicitly released or the /dev/pci descriptor is closed.  BAR access is
+ * performed through bounded ioctls; this ABI deliberately provides no mmap,
+ * DMA, or interrupt interface.
+ */
+struct pci_user_lease {
+	struct pcisel	pul_sel;
+	uint32_t	pul_bar;	/* BAR index, 0 through 5 */
+	uint32_t	pul_flags;
+	uint64_t	pul_id;		/* output: opaque per-open lease identifier */
+	uint64_t	pul_length;	/* output: usable resource length */
+};
+
+#define	PCI_USER_LEASE_WRITE	0x00000001U
+
+struct pci_user_bar_io {
+	uint64_t	pubi_lease_id;
+	uint64_t	pubi_offset;
+	uint64_t	pubi_value;
+	uint32_t	pubi_width;	/* 1, 2, 4, or 8 bytes */
+	uint32_t	pubi_op;		/* PCIBARIO_READ or PCIBARIO_WRITE */
+};
+
+struct pci_user_unlease {
+	uint64_t	puu_lease_id;
+};
+
 #define	PCIOCREAD	_IOWR('p', 2, struct pci_io)
 #define	PCIOCWRITE	_IOWR('p', 3, struct pci_io)
 #define	PCIOCATTACHED	_IOWR('p', 4, struct pci_io)
@@ -178,5 +206,8 @@ struct pci_bar_ioreq {
 #define	PCIOCBARMMAP	_IOWR('p', 8, struct pci_bar_mmap)
 #define	PCIOCBARIO	_IOWR('p', 9, struct pci_bar_ioreq)
 #define	PCIOCGETCONF	_IOWR('p', 10, struct pci_conf_io)
+#define	PCIOCUSERLEASE	_IOWR('p', 11, struct pci_user_lease)
+#define	PCIOCUSERUNLEASE	_IOW('p', 12, struct pci_user_unlease)
+#define	PCIOCUSERBARIO	_IOWR('p', 13, struct pci_user_bar_io)
 
 #endif /* !_SYS_PCIIO_H_ */
