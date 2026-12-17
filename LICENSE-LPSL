@@ -1,0 +1,63 @@
+Lukas Public Source License (LPSL) - Version 1.0
+
+Copyright (c) 2026 Lukas. All rights reserved.
+
+1. Definitions
+- "Original Work" means the software, source code, object code, and accompanying documentation originally distributed by Lukas under this License.
+- "Modified Work" means any work that modifies, adapts, extends, or incorporates any portion of the Original Work (even a single line of code), whether in source or binary form.
+- "You" (or "Your") means an individual or a legal entity exercising permissions granted by this License.
+- "Unmodified Parts" means the exact lines of code, structure, and files taken from the Original Work without alteration.
+- "Modified Parts" means the new or altered lines of code created solely by You.
+
+2. Grant of License
+Subject to the terms and conditions of this License, Lukas hereby grants You a worldwide, royalty-free, non-exclusive, perpetual license to use, reproduce, modify, distribute, and sublicense the Original Work, in both open-source and closed-source (proprietary) projects, provided that You comply with all conditions set forth in this License.
+
+3. Ownership and Attribution
+- Ownership of Modifications: You retain full copyright and ownership solely over Your Modified Parts. You do not gain ownership over any Unmodified Parts, which remain the exclusive intellectual property of Lukas.
+- No False Claim of Authorship: You may include legal notices stating that You have modified the Original Work (e.g., "Modified by [Your Name]"). However, You may not claim the Original Work or the resulting Modified Work as entirely Your own creation. You may only claim sole ownership and authorship of a project if zero (0) lines of code remain from the Original Work.
+- Mandatory Credit: Any project, product, or distribution (whether open-source or closed-source) containing any portion of the Original Work must provide clear and prominent credit to Lukas as the original author (e.g., in the README, "About" section, or documentation).
+
+4. License Non-Override (Copyleft Protection for Terms)
+No other license (including GPL, MIT, Apache, or proprietary agreements) may override, revoke, or replace the terms of this License with respect to the Unmodified Parts of the Original Work. You may distribute Your larger project or Modified Parts under a different license (including closed-source terms), provided that the terms of this Lukas Public Source License remain strictly enforced and intact for the portions derived from Lukas.
+
+5. Conditions of Redistribution
+Redistributions of source code or binary forms, with or without modification, must meet the following conditions:
+- Source Code: Redistributions of source code must retain the copyright notice (Copyright (c) 2026 Lukas), this list of conditions, and the disclaimer in Section 7.
+- Binary Form: Redistributions in binary form (including closed-source executables) must reproduce the copyright notice, this list of conditions, and the disclaimer in the documentation and/or other materials provided with the distribution.
+- No Endorsement: Neither the name of Lukas nor the names of any contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+6. Patent Grant, Indemnification, and Termination
+- Patent Grant: Lukas grants You a license under any patent claims licensable by Lukas that are necessarily infringed by the Original Work alone. This grant does not apply to patents infringed by Your Modified Parts, combinations of the Original Work with other software or hardware, or modifications made by You or third parties.
+- Indemnification: If You distribute or deploy a Modified Work (whether open-source or closed-source), You agree to indemnify and hold Lukas harmless against any claims, damages, liabilities, costs, or expenses (including reasonable attorneys' fees) arising from any claim brought by a third party relating to Your Modified Parts or Your distribution or deployment of the Modified Work.
+- Termination: Your rights under this License will terminate automatically if You fail to comply with any of its terms and fail to cure such breach within 30 days of becoming aware of it. Additionally, if You initiate patent litigation against Lukas (including a cross-claim or counterclaim) alleging that the Original Work constitutes direct or contributory patent infringement, any patent licenses granted to You under this License shall terminate immediately as of the date such litigation is filed. Provisions that by their nature should survive termination (including Ownership, Attribution, Disclaimers, and Indemnification) shall remain in full force and effect.
+
+7. Disclaimer of Warranty and Limitation of Liability
+This software is provided by Lukas "as is" and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall Lukas be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
+
+8. Larger Works and Combining Code
+You may create a "Larger Work" by combining the Original Work or Modified Work with other code not governed by this License (including proprietary or closed-source code). You may distribute the Larger Work as a single product under Your own license terms, provided that:
+- The requirements of this License are still fully satisfied for the Unmodified Parts of the Original Work contained within the Larger Work.
+- You clearly mark and identify any files or portions that were originally sourced from Lukas, along with a notice describing that You have modified them and the date of any change.
+
+9. Trademarks and Naming
+This License does not grant You any rights to use the trademarks, service marks, trade names, or logos of Lukas (except as required for reasonable and customary use in describing the origin of the Original Work and reproducing the attribution notice). You may not use the name "Lukas" or any confusingly similar name as part of the name of any Modified Work or Larger Work without prior written permission.
+
+10. Government End Users
+If the Original Work is being acquired by or on behalf of a government entity, it is provided as "commercial computer software" and "commercial computer software documentation." Any use, duplication, reproduction, release, performance, display, or disclosure by such government entity shall be governed strictly by the terms of this License.
+
+11. Export Control and Legal Compliance
+You agree to comply with all applicable local, national, and international laws, regulations, and export control restrictions regarding the use, distribution, or transfer of the Original Work or Modified Work. You may not export or re-export the Original Work into any country or to any person where such export is prohibited by applicable law.
+
+12. High-Risk Activities
+The Original Work is not designed, manufactured, or intended for use in hazardous environments requiring fail-safe performance, such as the operation of nuclear facilities, aircraft navigation or communication systems, air traffic control, direct life support machines, or weapons systems, in which the failure of the software could lead directly to death, personal injury, or severe physical or environmental damage. Lukas expressly disclaims any express or implied warranty of fitness for such high-risk activities.
+
+13. General Terms (Severability, Waiver, and Entire Agreement)
+- Severability: If any provision of this License is held to be invalid or unenforceable under applicable law, such provision shall be reformed only to the extent necessary to make it enforceable, and the remaining provisions of this License shall remain in full force and effect.
+- No Waiver: The failure of Lukas to enforce any right or provision of this License shall not constitute a waiver of such right or provision.
+- Independent Contractors: Nothing in this License creates a partnership, joint venture, agency, or employment relationship between You and Lukas.
+- Entire Agreement: This License constitutes the entire agreement concerning the subject matter hereof and supersedes all prior or contemporaneous understandings regarding the Original Work.
+
+14. Contributor Rights
+- Ownership of Contributions: If You contribute code or other material to an open-source project governed by this License (a "Contribution"), You retain legal ownership of the code You personally write and submit.
+- No Right to Credit: By submitting a Contribution, You agree that You are not automatically entitled to attribution or credit in the project, documentation, or releases unless explicitly granted by the project maintainer or Lukas.
+- Closed-Source Permission: By submitting a Contribution, You agree and consent that the project, any Modified Work, or any Larger Work incorporating Your Contribution may be distributed, licensed, or converted to closed-source (proprietary) software at any time without further permission or compensation to You.
