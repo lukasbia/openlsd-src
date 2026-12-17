@@ -51,7 +51,6 @@ main(int argc, char **argv)
     unsigned long uid_value, gid_value;
     uid_t target_uid;
     gid_t target_gid;
-    gid_t groups[1];
     int pci_fd, saved;
 
     if (argc < 4 ||
@@ -107,8 +106,7 @@ main(int argc, char **argv)
         close(3);
         return 1;
     }
-    groups[0] = target_gid;
-    if (setgroups(1, groups) < 0 || setgid(target_gid) < 0 ||
+    if (setgroups(0, NULL) < 0 || setgid(target_gid) < 0 ||
         setuid(target_uid) < 0) {
         perror("drop driver service credentials");
         close(3);
