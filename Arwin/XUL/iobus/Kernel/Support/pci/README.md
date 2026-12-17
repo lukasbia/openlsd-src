@@ -58,8 +58,8 @@ through the following OpenLSD ioctls:
   and MSI-X is disabled and function-masked. Raw PCI configuration writes
   require `PRIV_DRIVER`, so an unprivileged driver cannot re-enable DMA or
   interrupts through configuration space.
-- A policy-bound descriptor may read PCI configuration space only for its
-  assigned BDF. The launcher also restricts the descriptor's ioctl allowlist,
+- A policy-bound descriptor may enumerate, read PCI configuration space, and
+  acquire BAR leases only for its assigned BDF and allowed BAR mask. The launcher also restricts the descriptor's ioctl allowlist,
   excluding `PCIOCWRITE`, `PCIOCBARMMAP`, and unleased `PCIOCBARIO`.
 - `PCIOCUSERUNLEASE` releases one lease. Closing the final descriptor
   reference releases all remaining leases. A file is limited to 32 leases.
