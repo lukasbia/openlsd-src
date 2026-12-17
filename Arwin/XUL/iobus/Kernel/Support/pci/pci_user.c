@@ -137,6 +137,8 @@ extern int pci_user_lease_enable;
 static int pci_user_quiesce_device(device_t dev);
 static int pci_user_reset_device(device_t dev);
 
+struct pci_user_file;
+
 struct pci_user_bar_lease {
 	TAILQ_ENTRY(pci_user_bar_lease) link;
 	TAILQ_ENTRY(pci_user_bar_lease) active_link;
