@@ -412,7 +412,7 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request)
 			continue;
 		pm = pci_find_bar(pcidev, PCIR_BAR(bar));
 		if (pm == NULL ||
-		    pm->pm_size >= sizeof(pci_addr_t) * NBBIT ||
+		    pm->pm_size >= sizeof(pci_addr_t) * NBBY ||
 		    !pci_bar_enabled(pcidev, pm))
 			return (EINVAL);
 	}
