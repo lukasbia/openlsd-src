@@ -776,3 +776,21 @@ rtwn_pci_iowifi_detach(device_t dev)
 {
 	return (rtwn_pci_detach(dev));
 }
+
+int
+rtwn_pci_iowifi_suspend(device_t dev)
+{
+	struct rtwn_pci_softc *pc = device_get_softc(dev);
+
+	rtwn_suspend(&pc->pc_sc);
+	return (0);
+}
+
+int
+rtwn_pci_iowifi_resume(device_t dev)
+{
+	struct rtwn_pci_softc *pc = device_get_softc(dev);
+
+	rtwn_resume(&pc->pc_sc);
+	return (0);
+}
