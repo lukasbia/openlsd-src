@@ -221,11 +221,6 @@ pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 	int error;
 
 	/*
-	 * Reset device-local state before returning ownership to NewBus.  If
-	 * FLR cannot complete, retain the resource and busy reference so no
-	 * kernel driver can inherit potentially stale DMA descriptors.
-	 */
-	/*
 	 * Reset only when releasing the final BAR lease.  Resetting between
 	 * BAR releases would invalidate registers still owned by another
 	 * lease from this driver.
@@ -632,7 +627,7 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		error = pci_user_reset_device(pcidev);
 		if (error != 0) {
 			device_printf(pcidev,
-			    "unable to reset device for user BAR lease; device quarantined\\n");
+			    "unable to reset device for user BAR lease; device quarantined\n");
 			/*
 			 * The device may still be bus mastering or have pending
 			 * transactions.  Keep the busy reference and an inspectable record.
