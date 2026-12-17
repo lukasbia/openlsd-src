@@ -1,0 +1,314 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026 OpenLSD contributors
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDER AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE
+ * COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DAMAGES ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE.
+ */
+#define _POSIX_C_SOURCE 200809L
+#include "microx_service.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MX_MAGIC 0x4d585031u
+#define MX_WIRE_HEADER 28u
+#define MX_BACKLOG 16
+#define MX_MAX_SERVICES 64
+
+static volatile sig_atomic_t supervisor_stop;
+static void stop_handler(int signo) { (void)signo; supervisor_stop = 1; }
+static void put16(unsigned char *p, uint16_t v) { p[0]=(unsigned char)(v>>8); p[1]=(unsigned char)v; }
+static void put32(unsigned char *p, uint32_t v) { p[0]=(unsigned char)(v>>24); p[1]=(unsigned char)(v>>16); p[2]=(unsigned char)(v>>8); p[3]=(unsigned char)v; }
+static void put64(unsigned char *p, uint64_t v) { put32(p,(uint32_t)(v>>32)); put32(p+4,(uint32_t)v); }
+static uint16_t get16(const unsigned char *p) { return (uint16_t)(((uint16_t)p[0]<<8)|p[1]); }
+static uint32_t get32(const unsigned char *p) { return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3]; }
+static uint64_t get64(const unsigned char *p) { return ((uint64_t)get32(p)<<32)|get32(p+4); }
+
+static int
+make_address(const char *path, struct sockaddr_un *sun, socklen_t *len)
+{
+    size_t n;
+    if (path == NULL || sun == NULL || len == NULL) { errno = EINVAL; return -1; }
+    n = strlen(path);
+    if (n == 0 || n >= sizeof(sun->sun_path)) { errno = ENAMETOOLONG; return -1; }
+    memset(sun, 0, sizeof(*sun));
+    sun->sun_family = AF_UNIX;
+    memcpy(sun->sun_path, path, n + 1);
+    *len = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + n + 1);
+    return 0;
+}
+
+static int
+wait_fd(int fd, short events, int timeout_ms)
+{
+    struct pollfd pfd;
+    int r;
+    pfd.fd = fd; pfd.events = events; pfd.revents = 0;
+    do { r = poll(&pfd, 1, timeout_ms); } while (r < 0 && errno == EINTR);
+    if (r == 0) { errno = ETIMEDOUT; return -1; }
+    if (r < 0) return -1;
+    if (pfd.revents & events) return 0;
+    if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) { errno = ECONNRESET; return -1; }
+    errno = EIO; return -1;
+}
+
+static int
+send_packet(int fd, uint16_t type, uint32_t endpoint, uint64_t id,
+    int32_t status, const void *payload, size_t size)
+{
+    unsigned char *packet;
+    ssize_t n;
+    if (size > MICROX_IPC_MAX_PAYLOAD || (size && payload == NULL)) { errno = EMSGSIZE; return -1; }
+    packet = malloc(MX_WIRE_HEADER + size);
+    if (packet == NULL) return -1;
+    put32(packet, MX_MAGIC); put16(packet+4, MICROX_IPC_VERSION);
+    put16(packet+6, type); put32(packet+8, endpoint); put64(packet+12, id);
+    put32(packet+20, (uint32_t)status); put32(packet+24, (uint32_t)size);
+    if (size) memcpy(packet+MX_WIRE_HEADER, payload, size);
+    do { n = send(fd, packet, MX_WIRE_HEADER + size, MSG_NOSIGNAL); } while (n < 0 && errno == EINTR);
+    free(packet);
+    if (n < 0) return -1;
+    if ((size_t)n != MX_WIRE_HEADER + size) { errno = EIO; return -1; }
+    return 0;
+}
+
+static int
+recv_packet(int fd, uint16_t expected_type, uint32_t endpoint, uint64_t id,
+    void *payload, size_t *payload_size, int timeout_ms, int32_t *status)
+{
+    unsigned char *packet;
+    ssize_t n;
+    uint32_t size;
+    if (wait_fd(fd, POLLIN, timeout_ms) < 0) return -1;
+    packet = malloc(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
+    if (packet == NULL) return -1;
+    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR);
+    if (n < 0) { free(packet); return -1; }
+    if ((size_t)n < MX_WIRE_HEADER || get32(packet) != MX_MAGIC ||
+        get16(packet+4) != MICROX_IPC_VERSION ||
+        (expected_type && get16(packet+6) != expected_type) ||
+        (!expected_type && get16(packet+6) != MICROX_IPC_F_REPLY && get16(packet+6) != MICROX_IPC_F_ERROR) ||
+        get32(packet+8) != endpoint || get64(packet+12) != id) {
+        free(packet); errno = EPROTO; return -1;
+    }
+    size = get32(packet+24);
+    if (size > MICROX_IPC_MAX_PAYLOAD || (size_t)n != MX_WIRE_HEADER + size) {
+        free(packet); errno = EMSGSIZE; return -1;
+    }
+    if (payload_size == NULL || *payload_size < size || (size && payload == NULL)) {
+        if (payload_size) *payload_size = size;
+        free(packet); errno = EMSGSIZE; return -1;
+    }
+    if (size) memcpy(payload, packet+MX_WIRE_HEADER, size);
+    *payload_size = size;
+    if (status) *status = (int32_t)get32(packet+20);
+    free(packet);
+    return 0;
+}
+
+static int
+handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *context)
+{
+    unsigned char *packet, *reply;
+    ssize_t n;
+    uint32_t size;
+    uint16_t type;
+    uint64_t id;
+    size_t reply_size;
+    int result;
+    int32_t status;
+    packet = malloc(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
+    reply = malloc(MICROX_IPC_MAX_PAYLOAD);
+    if (!packet || !reply) { free(packet); free(reply); return -1; }
+    if (wait_fd(fd, POLLIN, 5000) < 0) { free(packet); free(reply); return -1; }
+    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR);
+    if (n <= 0) { free(packet); free(reply); return n == 0 ? 0 : -1; }
+    if ((size_t)n < MX_WIRE_HEADER || get32(packet) != MX_MAGIC ||
+        get16(packet+4) != MICROX_IPC_VERSION || get32(packet+8) != endpoint) {
+        errno = EPROTO; goto fail;
+    }
+    type = get16(packet+6); id = get64(packet+12); size = get32(packet+24);
+    if (type != MICROX_IPC_F_REQUEST || id == 0 || size > MICROX_IPC_MAX_PAYLOAD ||
+        (size_t)n != MX_WIRE_HEADER + size) { errno = EPROTO; goto fail; }
+    reply_size = MICROX_IPC_MAX_PAYLOAD;
+    errno = 0;
+    result = handler(endpoint, id, packet+MX_WIRE_HEADER, size, reply, &reply_size, context);
+    if (reply_size > MICROX_IPC_MAX_PAYLOAD) { errno = EMSGSIZE; goto fail; }
+    status = result < 0 ? (errno ? errno : EIO) : result;
+    if (send_packet(fd, result < 0 ? MICROX_IPC_F_ERROR : MICROX_IPC_F_REPLY,
+        endpoint, id, status, reply, result < 0 ? 0 : reply_size) < 0) goto fail;
+    free(packet); free(reply); return 0;
+fail:
+    free(packet); free(reply); return -1;
+}
+
+int
+microx_service_serve(const char *path, uint32_t endpoint,
+    microx_request_fn handler, void *context)
+{
+    struct sockaddr_un sun;
+    socklen_t len;
+    struct stat st;
+    int listener, client, saved;
+    if (endpoint == 0 || handler == NULL) { errno = EINVAL; return -1; }
+    if (make_address(path, &sun, &len) < 0) return -1;
+    if (lstat(path, &st) == 0) { errno = EADDRINUSE; return -1; }
+    if (errno != ENOENT) return -1;
+    listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (listener < 0) return -1;
+    if (bind(listener, (struct sockaddr *)&sun, len) < 0 ||
+        chmod(path, MICROX_IPC_DEFAULT_MODE) < 0 || listen(listener, MX_BACKLOG) < 0) {
+        saved = errno; close(listener); unlink(path); errno = saved; return -1;
+    }
+    for (;;) {
+        client = accept(listener, NULL, NULL);
+        if (client < 0) { if (errno == EINTR) continue; break; }
+        (void)handle_client(client, endpoint, handler, context);
+        close(client);
+    }
+    saved = errno; close(listener); unlink(path); errno = saved; return -1;
+}
+
+int
+microx_call(const char *path, uint32_t endpoint, const void *request,
+    size_t request_size, void *reply, size_t *reply_size, int timeout_ms)
+{
+    static uint64_t next_id = 1;
+    struct sockaddr_un sun;
+    socklen_t len;
+    uint64_t id;
+    int fd, saved, flags, rc;
+    int32_t status = 0;
+    if (request_size > MICROX_IPC_MAX_PAYLOAD) { errno = EMSGSIZE; return -1; }
+    if (endpoint == 0 || (request_size && request == NULL) || reply_size == NULL ||
+        timeout_ms < 0 || make_address(path, &sun, &len) < 0) { errno = EINVAL; return -1; }
+    fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (fd < 0) return -1;
+    flags = fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    rc = connect(fd, (struct sockaddr *)&sun, len);
+    if (rc < 0 && errno == EINPROGRESS) {
+        if (wait_fd(fd, POLLOUT, timeout_ms) < 0) goto fail;
+        { int error = 0; socklen_t elen = sizeof(error);
+          if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &elen) < 0) goto fail;
+          if (error) { errno = error; goto fail; } }
+    } else if (rc < 0) goto fail;
+    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags);
+    id = __sync_fetch_and_add(&next_id, 1);
+    if (id == 0) id = __sync_fetch_and_add(&next_id, 1);
+    if (send_packet(fd, MICROX_IPC_F_REQUEST, endpoint, id, 0, request, request_size) < 0) goto fail;
+    rc = recv_packet(fd, 0, endpoint, id, reply, reply_size, timeout_ms, &status);
+    if (rc < 0) goto fail;
+    close(fd);
+    if (status != 0) { errno = status > 0 ? status : EIO; return -1; }
+    return 0;
+fail:
+    saved = errno; close(fd); errno = saved; return -1;
+}
+
+struct child_state { pid_t pid; unsigned restarts; struct timespec next_start; };
+static int
+start_child(const struct microx_service_spec *spec, struct child_state *state)
+{
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        char *const fallback[] = { (char *)spec->program, NULL };
+        execv(spec->program, spec->argv ? spec->argv : fallback);
+        _exit(127);
+    }
+    state->pid = pid;
+    return 0;
+}
+
+static void
+add_ms(struct timespec *ts, unsigned ms)
+{
+    ts->tv_sec += ms / 1000;
+    ts->tv_nsec += (long)(ms % 1000) * 1000000L;
+    if (ts->tv_nsec >= 1000000000L) { ts->tv_sec++; ts->tv_nsec -= 1000000000L; }
+}
+
+int
+microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
+{
+    struct child_state *states;
+    struct sigaction sa;
+    size_t i;
+    int status, failed = 0;
+    struct timespec now, delay = { .tv_sec = 0, .tv_nsec = 100000000L };
+    if (!specs || count == 0 || count > MX_MAX_SERVICES) { errno = EINVAL; return -1; }
+    states = calloc(count, sizeof(*states));
+    if (!states) return -1;
+    memset(&sa, 0, sizeof(sa)); sa.sa_handler = stop_handler; sigemptyset(&sa.sa_mask);
+    supervisor_stop = 0;
+    if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) { free(states); return -1; }
+    for (i = 0; i < count; i++) {
+        if (!specs[i].name || !specs[i].program || !specs[i].socket_path ||
+            specs[i].endpoint == 0 || start_child(&specs[i], &states[i]) < 0) { failed = 1; break; }
+    }
+    while (!supervisor_stop && !failed) {
+        (void)nanosleep(&delay, NULL);
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        for (i = 0; i < count; i++) {
+            pid_t p;
+            if (states[i].pid == 0) {
+                if (states[i].next_start.tv_sec > now.tv_sec ||
+                    (states[i].next_start.tv_sec == now.tv_sec && states[i].next_start.tv_nsec > now.tv_nsec)) continue;
+                if (specs[i].max_restarts && states[i].restarts >= specs[i].max_restarts) { failed = 1; break; }
+                if (start_child(&specs[i], &states[i]) < 0) { failed = 1; break; }
+                states[i].restarts++;
+                continue;
+            }
+            p = waitpid(states[i].pid, &status, WNOHANG);
+            if (p == states[i].pid) {
+                states[i].pid = 0;
+                (void)unlink(specs[i].socket_path);
+                states[i].next_start = now;
+                add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
+            } else if (p < 0 && errno != EINTR) { failed = 1; break; }
+        }
+    }
+    for (i = 0; i < count; i++) if (states[i].pid > 0) (void)kill(states[i].pid, SIGTERM);
+    {
+        unsigned waited;
+        for (waited = 0; waited < 2000; waited += 50) {
+            int remaining = 0;
+            for (i = 0; i < count; i++) if (states[i].pid > 0) {
+                pid_t p = waitpid(states[i].pid, NULL, WNOHANG);
+                if (p == states[i].pid || (p < 0 && errno == ECHILD)) states[i].pid = 0;
+                else remaining++;
+            }
+            if (remaining == 0) break;
+            { struct timespec pause = { .tv_sec = 0, .tv_nsec = 50000000L }; (void)nanosleep(&pause, NULL); }
+        }
+        for (i = 0; i < count; i++) if (states[i].pid > 0) {
+            (void)kill(states[i].pid, SIGKILL);
+            while (waitpid(states[i].pid, NULL, 0) < 0 && errno == EINTR) {}
+        }
+    }
+    free(states);
+    if (failed) { errno = ECHILD; return -1; }
+    return 0;
+}

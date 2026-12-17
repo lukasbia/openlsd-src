@@ -8,33 +8,43 @@ curated collection of FreeBSD-derived code, not a drop-in Mach implementation.
 
 | Path | Responsibility |
 | --- | --- |
-| `kern/` | Process and thread lifecycle, scheduling, context switching, synchronization, interrupts, timers, and resource management |
-| `vm/` | VM maps/objects, page and pager mechanisms, physical memory, swapping, and allocator infrastructure |
-| `ipc/` | Available BSD IPC facilities: System V IPC, POSIX message queues/semaphores/shared memory, pipes, event descriptors, and local sockets |
-| `sys/` | Kernel interfaces and data structures used by these services |
+| kern/ | Process and thread lifecycle, scheduling, context switching, synchronization, interrupts, timers, and resource management |
+| vm/ | VM maps/objects, page and pager mechanisms, physical memory, swapping, and allocator infrastructure |
+| ipc/ | Available BSD IPC facilities: System V IPC, POSIX message queues/semaphores/shared memory, pipes, event descriptors, and local sockets |
+| service/ | User-process RPC transport, service entry-point API, and process supervisor |
+| sys/ | Kernel interfaces and data structures used by these services |
 
 ## Fault isolation boundary
 
-The IPC facilities in this tree provide communication primitives; they do not
-turn each source file into an independently protected component. These
-`kern/` and `vm/` files execute in kernel privilege and share kernel address
-space. A kernel memory-corruption bug in one of them can still corrupt the
-kernel or panic the machine, regardless of whether callers also use messages.
+The existing BSD IPC facilities in ipc/ are kernel communication primitives;
+they do not turn each source file into an independently protected component.
+The kern/ and vm/ files execute in kernel privilege and share kernel address
+space. A memory-corruption bug in one of them can still corrupt the kernel or
+panic the machine.
 
-Fault containment requires moving eligible, non-core services into separate
-user processes and making them communicate through a validated IPC protocol.
-The protocol must use versioned message headers, bounded payloads, explicit
-request IDs, capability-checked endpoints, timeouts, cancellation, and
-well-defined error replies. The supervisor must detect process death, revoke
-the failed endpoint, and restart a service without restarting unrelated
-services. Kernel-critical mechanisms such as scheduling, interrupt handling,
-core VM, and the IPC transport remain trusted kernel components; they cannot
-be isolated by simply wrapping their existing C functions in messages.
+The new service/ runtime provides a real process boundary for components
+that are migrated into separate user processes. It implements a versioned
+local RPC frame, bounded payloads, endpoint and request-ID validation,
+request/reply/error messages, client timeouts, and a supervisor that detects
+service exit, removes stale socket paths, and restarts services with a
+configurable delay and restart limit. See service/README.md for the API and
+current limitations.
 
-The existing BSD POSIX/System V IPC implementations are general-purpose IPC
-primitives, not a complete service-RPC framework or service supervisor.
-Do not claim per-file fault isolation until services have actually been split
-into protected processes and failure/restart behavior has been tested.
+This is the first isolation layer, not a completed microkernel conversion.
+The runtime is not yet connected to the boot sequence, and no existing BSD
+kernel subsystem has been migrated out of the kernel by this change. The
+endpoint number is a routing ID rather than a cryptographic capability; local
+socket permissions are mode 0600. Deployments should use separate OS
+accounts and least-privilege filesystem/device access. The implementation does
+not yet provide privilege dropping, per-client credential ACLs, concurrent
+request dispatch, health-check RPCs, or durable service-state recovery.
+
+Kernel-critical mechanisms such as scheduling, interrupt handling, core VM,
+and kernel IPC remain trusted kernel components. A failure in those components
+can still panic or corrupt the kernel. Moving an eligible service out of kernel
+space requires replacing its in-kernel implementation with a defined RPC
+contract and testing its failure and recovery behavior; merely wrapping kernel
+C functions in messages is not isolation.
 
 ## Compatibility boundaries
 
@@ -45,9 +55,9 @@ compatibility layer must define explicit contracts and implement the missing
 semantics rather than relying on directory names.
 
 Architecture-specific VM and pmap backends, dependencies, and original
-FreeBSD build rules remain in their source locations under [XUL/sys](../sys).
-The microx grouping is for source organization and future integration; it does
-not imply that the grouped files build as a separate subsystem.
+FreeBSD build rules remain in their source locations under XUL/sys. The microx
+grouping is for source organization and future integration; it does not imply
+that the grouped kernel files build as a separate subsystem.
 
 ## Engineering requirements
 
@@ -60,5 +70,5 @@ and traceable.
 ## Provenance and licensing
 
 The source is FreeBSD-derived. Preserve upstream file headers and notices and
-review the applicable terms in [XUL/COPYRIGHT](../COPYRIGHT) and local
-component documentation before redistribution.
+review the applicable terms in XUL/COPYRIGHT and local component documentation
+before redistribution.
