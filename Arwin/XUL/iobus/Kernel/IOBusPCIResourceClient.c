@@ -30,6 +30,7 @@ IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     uint8_t function, uint32_t bar, uint32_t access, uint64_t *length)
 {
     struct pci_user_lease request;
+    struct stat device_stat;
     int fd, saved;
 
     if (resource == NULL || device_path == NULL || length == NULL ||
@@ -45,6 +46,14 @@ IOBusPCIResourceOpen(struct IOBusPCIResource *resource,
     fd = open(device_path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return -1;
+    if (fstat(fd, &device_stat) < 0 || !S_ISCHR(device_stat.st_mode)) {
+        saved = errno != 0 ? errno : ENODEV;
+        if (!S_ISCHR(device_stat.st_mode))
+            saved = ENODEV;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
 
     memset(&request, 0, sizeof(request));
     request.pul_sel.pc_domain = domain;
