@@ -139,8 +139,11 @@ static int pci_user_reset_device(device_t dev);
 
 struct pci_user_bar_lease {
 	TAILQ_ENTRY(pci_user_bar_lease) link;
+	TAILQ_ENTRY(pci_user_bar_lease) active_link;
 	uint64_t id;
 	device_t dev;
+	struct pci_user_file *owner;
+	bool active;
 	struct resource *resource;
 	int type;
 	int rid;
@@ -158,6 +161,8 @@ TAILQ_HEAD(pci_user_bar_lease_head, pci_user_bar_lease);
  */
 static struct pci_user_bar_lease_head pci_user_quarantine =
     TAILQ_HEAD_INITIALIZER(pci_user_quarantine);
+static struct pci_user_bar_lease_head pci_user_active_leases =
+    TAILQ_HEAD_INITIALIZER(pci_user_active_leases);
 
 /*
  * Report retained leases after a failed reset or resource rollback.  The
@@ -219,6 +224,10 @@ pci_user_release_bar_lease(struct pci_user_bar_lease *lease)
 	    lease->resource);
 	if (error != 0)
 		return (error);
+	if (lease->active) {
+		TAILQ_REMOVE(&pci_user_active_leases, lease, active_link);
+		lease->active = false;
+	}
 	device_unbusy(lease->dev);
 	free(lease, M_DEVBUF);
 	return (0);
@@ -246,7 +255,7 @@ pci_user_file_dtor(void *arg)
 			 * Dropping the record here would make the reservation impossible
 			 * to inspect or recover without rebooting.
 			 */
-			TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
+			pci_user_quarantine_lease(lease);
 		}
 	}
 	bus_topo_unlock();
@@ -280,6 +289,40 @@ pci_user_device_quarantined(device_t dev)
 			return (true);
 	}
 	return (false);
+}
+
+static bool
+pci_user_device_has_active_lease(device_t dev)
+{
+	struct pci_user_bar_lease *lease;
+
+	TAILQ_FOREACH(lease, &pci_user_active_leases, active_link) {
+		if (lease->dev == dev)
+			return (true);
+	}
+	return (false);
+}
+
+static bool
+pci_user_device_leased_by_other(struct pci_user_file *file, device_t dev)
+{
+	struct pci_user_bar_lease *lease;
+
+	TAILQ_FOREACH(lease, &pci_user_active_leases, active_link) {
+		if (lease->dev == dev && lease->owner != file)
+			return (true);
+	}
+	return (false);
+}
+
+static void
+pci_user_quarantine_lease(struct pci_user_bar_lease *lease)
+{
+	if (lease->active) {
+		TAILQ_REMOVE(&pci_user_active_leases, lease, active_link);
+		lease->active = false;
+	}
+	TAILQ_INSERT_TAIL(&pci_user_quarantine, lease, link);
 }
 
 static bool
@@ -339,7 +382,8 @@ pci_user_bind_file(struct pci_user_file *file, struct pci_user_bind *request,
 	if (pcidev == NULL)
 		return (ENODEV);
 	if (device_is_attached(pcidev) ||
-	    pci_user_device_quarantined(pcidev))
+	    pci_user_device_quarantined(pcidev) ||
+	    pci_user_device_has_active_lease(pcidev))
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
@@ -494,7 +538,8 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		return (ENODEV);
 	if (device_is_attached(pcidev) ||
 	    pci_user_device_quarantined(pcidev) ||
-	    pci_user_device_bound_by_other(file, &request->pul_sel))
+	    pci_user_device_bound_by_other(file, &request->pul_sel) ||
+	    pci_user_device_leased_by_other(file, pcidev))
 		return (EBUSY);
 	if (!pcie_flr_supported(pcidev))
 		return (ENOTSUP);
@@ -548,6 +593,9 @@ pci_user_create_bar_lease(struct pci_user_file *file,
 		free(lease, M_DEVBUF);
 		return (EBUSY);
 	}
+	lease->owner = file;
+	lease->active = true;
+	TAILQ_INSERT_TAIL(&pci_user_active_leases, lease, active_link);
 	lease->length = rman_get_size(lease->resource);
 	if (lease->length == 0 || lease->length > bar_length) {
 		error = pci_user_release_bar_lease(lease);
