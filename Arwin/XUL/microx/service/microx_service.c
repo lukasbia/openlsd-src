@@ -204,21 +204,73 @@ wait_fd(int fd, short events, int timeout_ms)
 
 static int
 send_packet(int fd, uint16_t type, uint32_t endpoint, uint64_t id,
-    int32_t status, const void *payload, size_t size)
+    int32_t status, const void *payload, size_t size, int timeout_ms)
 {
     unsigned char *packet;
+    struct timespec start, now;
     ssize_t n;
-    if (size > MICROX_IPC_MAX_PAYLOAD || (size && payload == NULL)) { errno = EMSGSIZE; return -1; }
+    int64_t elapsed_ns, elapsed_ms;
+    int remaining;
+
+    if (size > MICROX_IPC_MAX_PAYLOAD || (size && payload == NULL)) {
+        errno = EMSGSIZE;
+        return -1;
+    }
+    if (timeout_ms < 0) {
+        errno = EINVAL;
+        return -1;
+    }
     packet = malloc(MX_WIRE_HEADER + size);
-    if (packet == NULL) return -1;
-    put32(packet, MX_MAGIC); put16(packet+4, MICROX_IPC_VERSION);
-    put16(packet+6, type); put32(packet+8, endpoint); put64(packet+12, id);
-    put32(packet+20, (uint32_t)status); put32(packet+24, (uint32_t)size);
-    if (size) memcpy(packet+MX_WIRE_HEADER, payload, size);
-    do { n = send(fd, packet, MX_WIRE_HEADER + size, MSG_NOSIGNAL); } while (n < 0 && errno == EINTR);
+    if (packet == NULL)
+        return -1;
+    put32(packet, MX_MAGIC);
+    put16(packet + 4, MICROX_IPC_VERSION);
+    put16(packet + 6, type);
+    put32(packet + 8, endpoint);
+    put64(packet + 12, id);
+    put32(packet + 20, (uint32_t)status);
+    put32(packet + 24, (uint32_t)size);
+    if (size)
+        memcpy(packet + MX_WIRE_HEADER, payload, size);
+
+    if (clock_gettime(CLOCK_MONOTONIC, &start) < 0) {
+        free(packet);
+        return -1;
+    }
+    for (;;) {
+        n = send(fd, packet, MX_WIRE_HEADER + size,
+            MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (n >= 0)
+            break;
+        if (errno == EINTR)
+            continue;
+        if (errno != EAGAIN && errno != EWOULDBLOCK) {
+            free(packet);
+            return -1;
+        }
+        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) {
+            free(packet);
+            return -1;
+        }
+        elapsed_ns = (int64_t)(now.tv_sec - start.tv_sec) * 1000000000LL +
+            (int64_t)(now.tv_nsec - start.tv_nsec);
+        elapsed_ms = (elapsed_ns + 999999LL) / 1000000LL;
+        if (elapsed_ms >= timeout_ms) {
+            free(packet);
+            errno = ETIMEDOUT;
+            return -1;
+        }
+        remaining = timeout_ms - (int)elapsed_ms;
+        if (wait_fd(fd, POLLOUT, remaining) < 0) {
+            free(packet);
+            return -1;
+        }
+    }
     free(packet);
-    if (n < 0) return -1;
-    if ((size_t)n != MX_WIRE_HEADER + size) { errno = EIO; return -1; }
+    if ((size_t)n != MX_WIRE_HEADER + size) {
+        errno = EIO;
+        return -1;
+    }
     return 0;
 }
 
@@ -313,7 +365,7 @@ handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *contex
     if (reply_size > MICROX_IPC_MAX_PAYLOAD) { errno = EMSGSIZE; goto fail; }
     status = result < 0 ? (errno ? errno : EIO) : 0;
     if (send_packet(fd, result < 0 ? MICROX_IPC_F_ERROR : MICROX_IPC_F_REPLY,
-        endpoint, id, status, reply, result < 0 ? 0 : reply_size) < 0) goto fail;
+        endpoint, id, status, reply, result < 0 ? 0 : reply_size, 5000) < 0) goto fail;
     free(packet); free(reply); return 0;
 fail:
     free(packet); free(reply); return -1;
@@ -443,7 +495,7 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
         goto fail;
     id = __sync_fetch_and_add(&next_id, 1);
     if (id == 0) id = __sync_fetch_and_add(&next_id, 1);
-    if (send_packet(fd, MICROX_IPC_F_REQUEST, endpoint, id, 0, request, request_size) < 0) goto fail;
+    if (send_packet(fd, MICROX_IPC_F_REQUEST, endpoint, id, 0, request, request_size, timeout_ms) < 0) goto fail;
     rc = recv_packet(fd, 0, endpoint, id, reply, reply_size, timeout_ms, &status);
     if (rc < 0) goto fail;
     close(fd);
