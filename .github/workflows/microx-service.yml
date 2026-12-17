@@ -26,6 +26,10 @@ on:
     paths:
       - "Arwin/XUL/microx/**"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIBroker*"
+      - "Arwin/XUL/iobus/Kernel/IOBusPCIResourceClient.*"
+      - "Arwin/XUL/sys/sys/pciio.h"
+      - "Arwin/XUL/iobus/Kernel/Support/pci/pci_user.c"
+      - "Arwin/XUL/iobus/Kernel/subr_bus.c"
       - "Arwin/XUL/iobus/Kernel/Support/pci/iobus_pci_*"
       - "Arwin/XUL/iobus/Kernel/Support/pci/tests/**"
       - "Arwin/XUL/libexec/**"
