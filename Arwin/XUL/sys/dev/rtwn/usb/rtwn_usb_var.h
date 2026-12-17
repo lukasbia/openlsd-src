@@ -57,6 +57,9 @@ enum {
 
 struct rtwn_usb_softc {
 	struct rtwn_softc	uc_sc;		/* must be the first */
+	bool			uc_mtx_initialized;
+	bool			uc_private_initialized;
+	bool			uc_rtwn_attach_started;
 	struct usb_device	*uc_udev;
 	struct usb_xfer		*uc_xfer[RTWN_BULK_EP_COUNT];
 
