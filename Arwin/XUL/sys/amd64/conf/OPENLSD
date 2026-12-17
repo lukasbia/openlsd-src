@@ -17,9 +17,6 @@ device rtwn_usb
 device rtwnfw
 device iwm
 device iwmfw
-device ath
-device ath_hal
-device ath_rate_sample
 
 # Storage controllers and peripherals
 nodevice fdc, ahci, ata, mvs, siis
