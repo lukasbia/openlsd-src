@@ -1118,8 +1118,10 @@ vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
 
 	if (nocross != 0 &&
 	    VMEM_CROSS_P(start, start + size - 1, nocross)) {
-		if (align >= nocross ||
-		    !vmem_alignup_phase(&start, nocross, phase) ||
+		if (align >= nocross || start == (vmem_addr_t)-1)
+			return (ENOMEM);
+		start++;
+		if (!vmem_alignup_phase(&start, nocross, phase) ||
 		    start > end || size - 1 > end - start)
 			return (ENOMEM);
 	}
