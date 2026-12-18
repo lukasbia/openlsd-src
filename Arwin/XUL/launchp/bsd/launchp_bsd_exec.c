@@ -102,6 +102,26 @@ fail:
     return -1;
 }
 
+static void
+report_exec_error(int fd, int error)
+{
+    const char *bytes = (const char *)&error;
+    size_t remaining = sizeof(error);
+
+    while (remaining != 0) {
+        ssize_t written = write(fd, bytes, remaining);
+
+        if (written > 0) {
+            bytes += written;
+            remaining -= (size_t)written;
+        } else if (written < 0 && errno == EINTR) {
+            continue;
+        } else {
+            break;
+        }
+    }
+}
+
 int
 launchp_bsd_exec(int bundle_fd, const char *relative_path,
     const char *app_id, pid_t *pid_out)
@@ -150,7 +170,7 @@ launchp_bsd_exec(int bundle_fd, const char *relative_path,
         sigemptyset(&empty_mask);
         if (sigprocmask(SIG_SETMASK, &empty_mask, NULL) < 0) {
             child_error = errno;
-            (void)write(pipefd[1], &child_error, sizeof(child_error));
+            report_exec_error(pipefd[1], child_error);
             _exit(127);
         }
         (void)setsid();
@@ -158,7 +178,7 @@ launchp_bsd_exec(int bundle_fd, const char *relative_path,
         child_argv[1] = NULL;
         fexecve(exec_fd, child_argv, environ);
         child_error = errno;
-        (void)write(pipefd[1], &child_error, sizeof(child_error));
+        report_exec_error(pipefd[1], child_error);
         _exit(127);
     }
     close(pipefd[1]);
