@@ -27,7 +27,7 @@ static int
 valid_id(const char *id)
 {
     size_t i, n;
-    if (id == NULL || (n = strlen(id)) == 0 || n >= LAUNCHP_LAUNCHP_APP_ID_MAX)
+    if (id == NULL || (n = strlen(id)) == 0 || n >= LAUNCHP_APP_ID_MAX)
         return 0;
     for (i = 0; i < n; i++) {
         unsigned char c = (unsigned char)id[i];
