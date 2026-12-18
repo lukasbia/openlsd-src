@@ -20,8 +20,8 @@ The identifier Notes resolves to Notes.app. Identifiers accept letters,
 digits, dot, underscore and hyphen only. The manifest is data, not a script. It is limited to 4095 bytes, rejects embedded
 NUL and malformed carriage returns, and accepts LF or CRLF line endings. The
 executable path must be relative to the bundle. Absolute paths, parent
-traversal, symlinks, writable-by-group/world files, and non-regular or
-non-executable targets are rejected. Requests cannot supply commands or
+traversal, symlinks, writable-by-group/world files, set-ID executables, and non-regular
+or non-executable targets are rejected. Requests cannot supply commands or
 arguments; there is no shell invocation.
 
 Start one daemon inside each logged-in user's session:
