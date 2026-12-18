@@ -127,9 +127,12 @@ static int
 iowifi7090_pci_detach(device_t dev)
 {
 	struct IOWifi7090PCISoftc *sc;
+	int error;
 
 	sc = device_get_softc(dev);
-	IOWifi7090Detach(sc->instance);
+	error = IOWifi7090Detach(sc->instance);
+	if (error != 0)
+		return (error);
 	sc->instance = NULL;
 	return (0);
 }
