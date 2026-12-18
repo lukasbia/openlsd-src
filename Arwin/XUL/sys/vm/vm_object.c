@@ -1551,10 +1551,15 @@ vm_object_split(vm_map_entry_t entry)
 		return;
 	if (orig_object->ref_count <= 1)
 		return;
-	VM_OBJECT_WUNLOCK(orig_object);
 
 	offidxstart = OFF_TO_IDX(entry->offset);
 	size = atop(entry->end - entry->start);
+	if (size > (vm_pindex_t)-1 - offidxstart ||
+	    (orig_object->backing_object != NULL &&
+	    orig_object->backing_object_offset >
+	    (vm_ooffset_t)-1 - entry->offset))
+		return;
+	VM_OBJECT_WUNLOCK(orig_object);
 	if (orig_object->cred != NULL) {
 		/*
 		 * vm_object_split() is currently called from
@@ -1879,6 +1884,12 @@ vm_object_collapse(vm_object_t object)
 		backing_object = vm_object_backing_collapse_wait(object);
 		if (backing_object == NULL)
 			return;
+		if (backing_object->backing_object != NULL &&
+		    object->backing_object_offset >
+		    (vm_ooffset_t)-1 - backing_object->backing_object_offset) {
+			VM_OBJECT_WUNLOCK(backing_object);
+			return;
+		}
 
 		KASSERT(object->ref_count > 0 &&
 		    object->ref_count > atomic_load_int(&object->shadow_count),
@@ -2231,7 +2242,13 @@ vm_object_coalesce(vm_object_t prev_object, vm_ooffset_t prev_offset,
 
 	prev_size >>= PAGE_SHIFT;
 	next_size >>= PAGE_SHIFT;
-	next_pindex = OFF_TO_IDX(prev_offset) + prev_size;
+	next_pindex = OFF_TO_IDX(prev_offset);
+	if (prev_size > (vm_pindex_t)-1 - next_pindex ||
+	    next_size > (vm_pindex_t)-1 - (next_pindex + prev_size)) {
+		VM_OBJECT_WUNLOCK(prev_object);
+		return (FALSE);
+	}
+	next_pindex += prev_size;
 
 	if (prev_object->ref_count > 1 &&
 	    prev_object->size != next_pindex &&
