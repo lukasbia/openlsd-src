@@ -74,8 +74,10 @@ does not receive a raw BAR mapping and does not need direct `/dev/pci`
 permissions.
 
 The optional `iobus_pci_broker` remains available for diagnostics and
-non-driver discovery clients. It exposes PCI enumeration and bounded
-configuration reads only; it does not own BAR leases.
+non-driver discovery clients. Its `/dev/pci` descriptor is restricted with
+Capsicum to `PCIOCGETCONF` and `PCIOCREAD` and `CAP_IOCTL`; it exposes PCI
+enumeration and bounded configuration reads only and cannot issue raw writes,
+BAR leases, or mappings through that descriptor.
 
 Example supervisor record (replace the UID/GID, paths, and driver program):
 
