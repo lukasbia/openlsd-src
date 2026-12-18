@@ -171,8 +171,10 @@ service loop.
 
 The supervisor uses fork/exec and waitpid, gives each service a dedicated
 process group, terminates leftover workers when a service exits, and restarts
-Both the supervisor and service server explicitly unblock SIGINT/SIGTERM while active, then restore the caller's previous signal mask on return. Executed service processes start with a cleared signal mask so inherited blocked shutdown signals cannot disable cleanup.
-a process after a configurable delay. It records each service socket's device
+a process after a configurable delay. Both the supervisor and service server
+explicitly unblock SIGINT/SIGTERM while active, then restore the caller's
+previous signal mask on return. Executed service processes start with a cleared
+signal mask so inherited blocked signals cannot disable shutdown. It records each service socket's device
 and inode while the child is running, and removes a stale path only if it still
 matches the last observed socket inode; a path that has since changed is left
 untouched. A nonzero
