@@ -99,6 +99,7 @@ int IOWifi7090Attach(const struct IOWifi7090Device *,
 int IOWifi7090Detach(struct IOWifi7090Instance *);
 int IOWifi7090Start(struct IOWifi7090Instance *);
 int IOWifi7090Stop(struct IOWifi7090Instance *);
+/* Suspend/resume are stateful; duplicate transitions return EALREADY. */
 int IOWifi7090Suspend(struct IOWifi7090Instance *);
 int IOWifi7090Resume(struct IOWifi7090Instance *);
 int IOWifi7090Transmit(struct IOWifi7090Instance *, const void *, size_t);
