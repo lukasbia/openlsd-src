@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check whitespace
+        run: git diff --check
       - name: Check shell syntax
         run: |
           sh -n Arwin/XUL/launchp/launchp
