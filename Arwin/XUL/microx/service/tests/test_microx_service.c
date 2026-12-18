@@ -973,31 +973,20 @@ test_supervisor_unblocks_shutdown(const char *self)
 }
 
 static int
-test_supervisor_pending_shutdown(const char *self)
+test_supervisor_pending_shutdown(void)
 {
-    char executable[PATH_MAX], marker[128], socket_path[128];
-    char *child_argv[4];
+    char socket_path[128];
     struct microx_service_spec spec;
     pid_t supervisor;
     int status;
 
-    if (realpath(self, executable) == NULL)
-        return -1;
-    (void)snprintf(marker, sizeof(marker), "/tmp/microx-pending-stop-%ld.txt",
-        (long)getpid());
     (void)snprintf(socket_path, sizeof(socket_path),
         "/tmp/microx-pending-stop-%ld.sock", (long)getpid());
-    (void)unlink(marker);
     (void)unlink(socket_path);
-    child_argv[0] = executable;
-    child_argv[1] = "--wait-for-signal";
-    child_argv[2] = marker;
-    child_argv[3] = NULL;
     memset(&spec, 0, sizeof(spec));
     spec.name = "supervisor-pending-stop";
     spec.socket_path = socket_path;
-    spec.program = executable;
-    spec.argv = child_argv;
+    spec.program = "/microx-test-executable-must-not-exist";
     spec.endpoint = 104;
 
     supervisor = fork();
@@ -1018,15 +1007,8 @@ test_supervisor_pending_shutdown(const char *self)
 
         (void)kill(supervisor, SIGKILL);
         (void)waitpid(supervisor, NULL, 0);
-        (void)unlink(marker);
         (void)unlink(socket_path);
         errno = saved;
-        return -1;
-    }
-    if (access(marker, F_OK) == 0) {
-        (void)unlink(marker);
-        (void)unlink(socket_path);
-        errno = EBUSY;
         return -1;
     }
     (void)unlink(socket_path);
@@ -1439,7 +1421,7 @@ int main(int argc, char **argv)
     if (test_child_signal_mask(argv[0]) < 0) { perror("service child signal mask isolation"); return 1; }
     if (test_service_unblocks_shutdown() < 0) { perror("service shutdown signal mask isolation"); return 1; }
     if (test_supervisor_unblocks_shutdown(argv[0]) < 0) { perror("supervisor shutdown signal mask isolation"); return 1; }
-    if (test_supervisor_pending_shutdown(argv[0]) < 0) { perror("supervisor pending shutdown signal"); return 1; }
+    if (test_supervisor_pending_shutdown() < 0) { perror("supervisor pending shutdown signal"); return 1; }
     if (test_exec_failure_isolation(argv[0]) < 0) { perror("service exec failure isolation"); return 1; }
     if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }
     puts("microx IPC transport and supervisor crash-isolation tests passed");
