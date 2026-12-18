@@ -1461,8 +1461,14 @@ vmem_create(const char *name, vmem_addr_t base, vmem_size_t size,
 	if (vm == NULL)
 		return (NULL);
 	if (vmem_init(vm, name, base, size, quantum, qcache_max,
-	    flags) == NULL)
+	    flags) == NULL) {
+#ifdef _KERNEL
+		uma_zfree(vmem_zone, vm);
+#else
+		free(vm);
+#endif
 		return (NULL);
+	}
 	return (vm);
 }
 
