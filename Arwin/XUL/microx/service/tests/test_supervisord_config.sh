@@ -14,7 +14,7 @@ if ./microx_supervisord -c "$config"; then
 fi
 
 # Embedded NUL bytes must not hide trailing configuration fields.
-printf 'nul 43 /tmp/microx-nul.sock - - /bin/true\\000 hidden\\n' > "$config"
+printf 'nul 43 /tmp/microx-nul.sock - - /bin/true\000 hidden\n' > "$config"
 chmod 600 "$config"
 if ./microx_supervisord -c "$config"; then
     echo "supervisor accepted an embedded NUL in configuration" >&2
@@ -22,7 +22,7 @@ if ./microx_supervisord -c "$config"; then
 fi
 
 # Service names must be unique just like endpoint IDs and socket paths.
-printf '%s\\n' \
+printf '%s\n' \
     'duplicate 44 /tmp/microx-duplicate-a.sock - - /bin/true' \
     'duplicate 45 /tmp/microx-duplicate-b.sock - - /bin/true' > "$config"
 if ./microx_supervisord -c "$config"; then
