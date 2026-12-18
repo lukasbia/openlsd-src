@@ -406,6 +406,8 @@ IOWifi7090Stop(struct IOWifi7090Instance *instance)
 		return (EINVAL);
 	if (!instance->started)
 		return (0);
+	if (instance->suspended)
+		return (EBUSY);
 	if (instance->backend->stop == NULL)
 		return (EOPNOTSUPP);
 	error = instance->backend->stop(instance, instance->backend_context);
