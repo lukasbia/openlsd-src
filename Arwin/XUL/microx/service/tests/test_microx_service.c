@@ -139,7 +139,7 @@ static int test_service_crash_isolation(const char *self)
     if (microx_call(fault_path, 8, "crash", 5, reply, &reply_size, 500) == 0) { errno=EPROTO; goto fail; }
     if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 ||
         wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 ||
-        kill(supervisor, 0) < 0)
+        waitpid(supervisor, &status, WNOHANG) != 0)
         goto fail;
     /* Let the supervisor record the restarted service's socket inode. */
     {
@@ -167,7 +167,7 @@ static int test_service_crash_isolation(const char *self)
         if (access(fault_path, F_OK) == 0 ||
             wait_reply(stable_path, 9, "surviving-peer", 14,
                 "surviving-peer", 14) < 0 ||
-            kill(supervisor, 0) < 0) {
+            waitpid(supervisor, &status, WNOHANG) != 0) {
             errno = ECHILD;
             goto fail;
         }
