@@ -39,7 +39,7 @@ report_supplementary_groups(const char *path)
     count = getgroups(0, NULL);
     if (count < 0)
         return 2;
-    length = snprintf(value, sizeof(value), "%d\\n", count);
+    length = snprintf(value, sizeof(value), "%d", count);
     if (length < 0 || (size_t)length >= sizeof(value))
         return 2;
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -740,7 +740,7 @@ int main(int argc, char **argv)
                 _exit(microx_supervisor_run(&group_spec, 1) < 0 ? 0 : 1);
             if (waitpid(group_supervisor, &group_status, 0) < 0 ||
                 !WIFEXITED(group_status) || WEXITSTATUS(group_status) != 0) {
-                fprintf(stderr, "group-reset supervisor test failed\\n");
+                fprintf(stderr, "group-reset supervisor test failed\n");
                 return 1;
             }
             fd = open(marker, O_RDONLY);
@@ -752,7 +752,7 @@ int main(int argc, char **argv)
             }
             close(fd);
             (void)unlink(marker);
-            if (strcmp(group_count, "0\\n") != 0) {
+            if (strcmp(group_count, "0") != 0) {
                 fprintf(stderr, "service inherited supplementary groups: %s",
                     group_count);
                 return 1;
