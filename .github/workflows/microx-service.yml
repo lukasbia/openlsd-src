@@ -122,3 +122,4 @@ jobs:
             test ! -e /tmp/launchp-test-marker
             test ! -e /var/run/launchp.pid
             test ! -e /var/run/launchp.supervisor.pid
+            if timeout -k 2 10 sh /etc/rc.d/launchp status; then exit 1; fi
