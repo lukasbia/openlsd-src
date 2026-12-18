@@ -820,6 +820,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
         }
         for (j = 0; j < i; j++) {
             if (specs[i].endpoint == specs[j].endpoint ||
+                strcmp(specs[i].name, specs[j].name) == 0 ||
                 strcmp(specs[i].socket_path, specs[j].socket_path) == 0) {
                 failure_errno = EEXIST; failed = 1; break;
             }
