@@ -56,8 +56,10 @@ the permitted BAR mask. The kernel restricts every delegated ioctl to that UID,
 rejects leases for other functions or BARs, and prevents another open file
 from binding or leasing the same function concurrently. PCI enumeration and configuration
 reads are scoped to the assigned BDF. The launcher then limits its ioctl allowlist to PCI
-discovery, config reads, and leased BAR operations, closes unrelated
-descriptors, clears the inherited environment and all supplementary groups,
+discovery, config reads, and leased BAR operations, then limits descriptor
+rights to `CAP_IOCTL`, `CAP_FCNTL`, and `CAP_FSTAT` (no raw read/write, seek,
+or mmap rights). It closes unrelated descriptors, clears the inherited
+environment and all supplementary groups,
 drops GID/UID, and execs the driver. Raw config writes and legacy BAR mapping
 ioctls are not delegated.
 The driver receives `IOBUS_PCI_FD=3` plus `IOBUS_PCI_DOMAIN`,
