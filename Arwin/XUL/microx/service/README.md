@@ -118,7 +118,7 @@ and validated before the supervisor starts any child.
 
 Each service's socket parent directory must already exist and be writable by
 the service UID/GID. Create a private directory for each service and set its
-ownership before enabling it. The socket parent directory must not be group/world-writable, except for a root-owned sticky directory such as `/tmp`. The service verifies the bound socket owner and records its inode; shutdown removes only that exact socket, and a failed `bind()` never unlinks an existing path. The socket itself is created with mode 0600.
+ownership before enabling it. Every component of the socket parent path is opened without following symlinks and checked for unsafe group/world write permissions, except for root-owned sticky directories such as `/tmp`. The service verifies the bound socket owner and records its inode; shutdown removes only that exact socket, and a failed `bind()` never unlinks an existing path. The socket itself is created with mode 0600.
 
 To enable the boot-time rc service, install the supervisor and rc script,
 copy `/etc/microx/services.conf.example` to `/etc/microx/services.conf`, edit
@@ -163,7 +163,8 @@ The supervisor uses fork/exec and waitpid, gives each service a dedicated
 process group, terminates leftover workers when a service exits, and restarts
 a process after a configurable delay. It records each service socket's device
 and inode while the child is running, and removes a stale path only if it still
-names that exact socket; a same-UID replacement socket is never unlinked. A nonzero
+matches the last observed socket inode; a path that has since changed is left
+untouched. A nonzero
 restart limit bounds the number of restarts; zero means unlimited restarts.
 The command-line runner defaults to ten restarts. A service may be launched
 under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
