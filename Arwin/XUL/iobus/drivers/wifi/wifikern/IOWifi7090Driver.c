@@ -366,6 +366,22 @@ IOWifi7090Detach(struct IOWifi7090Instance *instance)
 	 * Keep the instance and backend reference alive so the frontend can
 	 * retry detach after a transient hardware-stop failure.
 	 */
+	/*
+	 * A bus detach may arrive while the device is suspended.  Stop() is
+	 * deliberately rejected in that state, so first restore the backend to
+	 * its active power state.  If resume fails, retain the instance and its
+	 * backend reference for a later detach retry.
+	 */
+	if (instance->suspended) {
+		if (instance->backend->resume == NULL)
+			return (EOPNOTSUPP);
+		error = instance->backend->resume(instance,
+		    instance->backend_context);
+		if (error != 0)
+			return (error);
+		instance->suspended = false;
+	}
+
 	if (instance->started) {
 		error = IOWifi7090Stop(instance);
 		if (error != 0)
