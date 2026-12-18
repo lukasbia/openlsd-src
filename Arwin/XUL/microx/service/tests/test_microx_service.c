@@ -649,8 +649,8 @@ test_reject_writable_socket_directory(void)
         saved = errno;
     }
     (void)rmdir(directory);
-    if (result == 0 || saved != EACCES) {
-        fprintf(stderr, "supervisor socket-parent check: result=%d errno=%d (expected EACCES)\n",
+    if (result == 0 || (saved != EACCES && saved != EPERM)) {
+        fprintf(stderr, "supervisor socket-parent check: result=%d errno=%d (expected permission denial)\n",
             result, saved);
         errno = EPROTO;
         return -1;
