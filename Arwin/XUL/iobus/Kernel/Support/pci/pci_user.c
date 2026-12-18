@@ -2191,7 +2191,7 @@ getconfexit:
 			TAILQ_INSERT_TAIL(&user_file->leases, held_lease, link);
 			user_file->lease_count++;
 			device_printf(held_lease->dev,
-			    "PCI BAR lease release failed; access revoked, retry unlease\\n");
+			    "PCI BAR lease release failed; access revoked, retry unlease\n");
 		}
 		break;
 
