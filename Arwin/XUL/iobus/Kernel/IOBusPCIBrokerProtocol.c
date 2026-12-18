@@ -42,6 +42,13 @@ valid_bdf(const struct iobus_pci_request *r)
     return r->domain <= 65535u && r->device <= 31u && r->function <= 7u;
 }
 
+static int
+valid_device(const struct iobus_pci_device *device)
+{
+    return device->domain <= 65535u && device->device <= 31u &&
+        device->function <= 7u;
+}
+
 int
 IOBusPCIDecodeRequest(const void *buffer, size_t size,
     struct iobus_pci_request *request)
@@ -138,6 +145,12 @@ IOBusPCIEncodeEnumeration(void *buffer, size_t capacity,
         errno = EINVAL;
         return -1;
     }
+    for (i = 0; i < count; i++) {
+        if (!valid_device(&devices[i])) {
+            errno = EINVAL;
+            return -1;
+        }
+    }
     required = IOBUS_PCI_REPLY_HEADER_SIZE +
         count * IOBUS_PCI_DEVICE_WIRE_SIZE;
     if (capacity < required) {
@@ -213,6 +226,10 @@ IOBusPCIDecodeEnumeration(const void *buffer, size_t size,
             i * IOBUS_PCI_DEVICE_WIRE_SIZE;
         struct iobus_pci_device *d = &devices[i];
 
+        if (get32(e) > 65535u || e[5] > 31u || e[6] > 7u) {
+            errno = EPROTO;
+            return -1;
+        }
         memset(d, 0, sizeof(*d));
         d->domain = get32(e);
         d->bus = e[4];
