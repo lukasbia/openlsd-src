@@ -5,16 +5,12 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
+#include "launchp_protocol.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/un.h>
-#define LAUNCHP_ENDPOINT 0x4c505031u
-#define APP_ID_MAX 96
-struct launchp_request { char app_id[APP_ID_MAX]; };
-struct launchp_reply { int32_t pid; };
-
 int
 main(int argc, char **argv)
 {
