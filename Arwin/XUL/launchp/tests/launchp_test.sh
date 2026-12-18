@@ -56,16 +56,30 @@ fi
 cat > "$TESTDIR/target" <<'TARGET'
 #!/bin/sh
 printf '%s\n' "$@" > "$LAUNCHP_TEST_OUTPUT"
+printf '%s\n' "${DISPLAY-}" "${XDG_RUNTIME_DIR-}" > "$LAUNCHP_TEST_ENV_OUTPUT"
 TARGET
 chmod 755 "$TESTDIR/target"
 
 LAUNCHP_TEST_OUTPUT="$TESTDIR/output" \
+LAUNCHP_TEST_ENV_OUTPUT="$TESTDIR/env-output" \
 launchp_command="$TESTDIR/target" \
 launchp_args='--display :0 --safe-mode' \
-export LAUNCHP_TEST_OUTPUT launchp_command launchp_args
+launchp_env='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
+export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT launchp_command launchp_args launchp_env
 
 sh "$LAUNCHP" start
 printf '%s\n' '--display' ':0' '--safe-mode' > "$TESTDIR/expected"
 cmp "$TESTDIR/expected" "$TESTDIR/output" || fail "arguments were not forwarded intact"
+printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
+cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
+
+for invalid_env in '1BAD=value' 'launchp_command=/bin/true' '__launchp_ifs=changed'; do
+	if launchp_env="$invalid_env" launchp_command="$TESTDIR/target" sh "$LAUNCHP" start >/dev/null 2>&1; then
+		fail "accepted invalid or reserved environment assignment: $invalid_env"
+	else
+		status=$?
+		[ "$status" -eq 78 ] || fail "invalid environment returned $status, expected 78"
+	fi
+done
 
 echo "launchp command contract: ok"
