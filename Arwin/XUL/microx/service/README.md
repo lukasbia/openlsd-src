@@ -58,9 +58,9 @@ from binding or leasing the same function concurrently. PCI enumeration and conf
 reads are scoped to the assigned BDF. The launcher then limits its ioctl allowlist to PCI
 discovery, config reads, and leased BAR operations, then limits descriptor
 rights to `CAP_IOCTL`, `CAP_FCNTL`, and `CAP_FSTAT` (no raw read/write, seek,
-or mmap rights). It closes unrelated descriptors, clears the inherited
-environment and all supplementary groups,
-drops GID/UID, and execs the driver. Raw config writes and legacy BAR mapping
+or mmap rights). It closes unrelated descriptors and clears supplementary
+groups, drops GID/UID, then calls `execve()` with only the documented IOBus
+environment variables. No unrelated launcher environment variables are inherited. Raw config writes and legacy BAR mapping
 ioctls are not delegated.
 The driver receives `IOBUS_PCI_FD=3` plus `IOBUS_PCI_DOMAIN`,
 `IOBUS_PCI_BUS`, `IOBUS_PCI_DEVICE`, `IOBUS_PCI_FUNCTION`, and
