@@ -593,6 +593,9 @@ test_reject_writable_socket_directory(void)
             .socket_path = socket_path,
             .program = "/microx-test-program-must-not-start",
             .endpoint = 11,
+            .run_uid = 1,
+            .run_gid = 1,
+            .drop_privileges = 1,
             .max_restarts = 1
         };
         result = microx_supervisor_run(&spec, 1);
