@@ -3289,6 +3289,10 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 		goto done;
 	}
 	npages = roundup2(npages, minalign);
+	if (npages > vm_page_count) {
+		ret = ERANGE;
+		goto done;
+	}
 	if (alignment < ptoa(minalign))
 		alignment = ptoa(minalign);
 
