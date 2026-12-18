@@ -293,6 +293,8 @@ recv_packet(int fd, uint16_t expected_type, uint32_t endpoint, uint64_t id,
     struct msghdr msg;
     ssize_t n;
     uint32_t size;
+    uint16_t type;
+    int32_t wire_status;
     if (wait_fd(fd, POLLIN, timeout_ms) < 0) return -1;
     packet = malloc(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
     if (packet == NULL) return -1;
@@ -315,9 +317,15 @@ recv_packet(int fd, uint16_t expected_type, uint32_t endpoint, uint64_t id,
         get32(packet+8) != endpoint || get64(packet+12) != id) {
         free(packet); errno = EPROTO; return -1;
     }
+    type = get16(packet+6);
+    wire_status = (int32_t)get32(packet+20);
     size = get32(packet+24);
     if (size > MICROX_IPC_MAX_PAYLOAD || (size_t)n != MX_WIRE_HEADER + size) {
         free(packet); errno = EMSGSIZE; return -1;
+    }
+    if ((type == MICROX_IPC_F_REPLY && wire_status != 0) ||
+        (type == MICROX_IPC_F_ERROR && (wire_status <= 0 || size != 0))) {
+        free(packet); errno = EPROTO; return -1;
     }
     if (payload_size == NULL || *payload_size < size || (size && payload == NULL)) {
         if (payload_size) *payload_size = size;
@@ -387,7 +395,8 @@ handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *contex
         errno = EPROTO; goto fail;
     }
     type = get16(packet+6); id = get64(packet+12); size = get32(packet+24);
-    if (type != MICROX_IPC_F_REQUEST || id == 0 || size > MICROX_IPC_MAX_PAYLOAD ||
+    if (type != MICROX_IPC_F_REQUEST || id == 0 ||
+        get32(packet+20) != 0 || size > MICROX_IPC_MAX_PAYLOAD ||
         (size_t)n != MX_WIRE_HEADER + size) { errno = EPROTO; goto fail; }
     reply_size = MICROX_IPC_MAX_PAYLOAD;
     errno = 0;
