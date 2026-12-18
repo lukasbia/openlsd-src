@@ -1,7 +1,6 @@
 #!/bin/sh
 #
-# OpenLSD launchp: start the configured user interface as an unprivileged user.
-# Configuration is supplied by the launchp rc service.
+# OpenLSD launchp: execute the configured interface as an unprivileged user.
 
 PATH=/bin:/usr/bin:/sbin:/usr/sbin
 export PATH
@@ -34,8 +33,7 @@ if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
 	exit 78
 fi
 
-# launchp_args is intentionally whitespace-delimited, without shell evaluation.
-# Disable pathname expansion before splitting it into argv elements.
+# Arguments are deliberately whitespace-delimited; never evaluate shell code.
 set -f
 if [ -n "${launchp_args:-}" ]; then
 	_old_ifs=$IFS
