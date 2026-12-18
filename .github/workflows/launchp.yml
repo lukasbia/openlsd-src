@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check whitespace
-        run: git diff --check
+        run: git diff --check HEAD^ HEAD
       - name: Check shell syntax
         run: |
           sh -n Arwin/XUL/launchp/launchp
