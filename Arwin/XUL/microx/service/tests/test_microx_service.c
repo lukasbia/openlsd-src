@@ -187,6 +187,78 @@ out:
 }
 
 static int
+test_reject_invalid_reply_status(void)
+{
+    char path[100];
+    struct sockaddr_un sun;
+    unsigned char packet[28];
+    char reply[8];
+    size_t reply_size = sizeof(reply);
+    int listener, status, result = -1;
+    pid_t child;
+
+    (void)snprintf(path, sizeof(path), "/tmp/microx-invalid-reply-%ld.sock",
+        (long)getpid());
+    listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (listener < 0)
+        return -1;
+    memset(&sun, 0, sizeof(sun));
+    sun.sun_family = AF_UNIX;
+    memcpy(sun.sun_path, path, strlen(path) + 1);
+    (void)unlink(path);
+    if (bind(listener, (struct sockaddr *)&sun, sizeof(sun)) < 0 ||
+        listen(listener, 1) < 0) {
+        int saved = errno;
+        close(listener);
+        errno = saved;
+        return -1;
+    }
+    child = fork();
+    if (child < 0) {
+        int saved = errno;
+        close(listener);
+        (void)unlink(path);
+        errno = saved;
+        return -1;
+    }
+    if (child == 0) {
+        int client = accept(listener, NULL, NULL);
+        ssize_t n;
+        if (client < 0)
+            _exit(2);
+        n = recv(client, packet, sizeof(packet), 0);
+        if (n != (ssize_t)sizeof(packet)) {
+            close(client);
+            _exit(2);
+        }
+        packet[6] = 0;
+        packet[7] = MICROX_IPC_F_REPLY;
+        packet[20] = 0;
+        packet[21] = 0;
+        packet[22] = 0;
+        packet[23] = 1;
+        if (send(client, packet, sizeof(packet), 0) != (ssize_t)sizeof(packet)) {
+            close(client);
+            _exit(2);
+        }
+        close(client);
+        close(listener);
+        _exit(0);
+    }
+    close(listener);
+    if (microx_call(path, 12, "test", 4, reply, &reply_size, 1000) < 0 &&
+        errno == EPROTO)
+        result = 0;
+    if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0)
+        result = -1;
+    (void)unlink(path);
+    if (result < 0 && errno == 0)
+        errno = EPROTO;
+    return result;
+}
+
+static int
 test_reject_nonzero_request_status(const char *path)
 {
     struct sockaddr_un sun;
@@ -308,6 +380,12 @@ int main(int argc, char **argv)
     if (microx_call(path, 7, payload, sizeof(payload), reply, &reply_size, 500) < 0 ||
         reply_size != sizeof(payload) || memcmp(reply, payload, sizeof(payload)) != 0) {
         fprintf(stderr, "service did not recover after a truncated IPC packet\\n");
+        kill(child, SIGTERM);
+        waitpid(child, NULL, 0);
+        return 1;
+    }
+    if (test_reject_invalid_reply_status() < 0) {
+        perror("invalid IPC reply status was accepted");
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
         return 1;
