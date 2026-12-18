@@ -187,7 +187,7 @@ out:
 }
 
 static int
-test_reject_invalid_reply_status(void)
+test_reject_invalid_reply_status(uint16_t reply_type, uint32_t wire_status)
 {
     char path[100];
     struct sockaddr_un sun;
@@ -231,12 +231,12 @@ test_reject_invalid_reply_status(void)
             close(client);
             _exit(2);
         }
-        packet[6] = 0;
-        packet[7] = MICROX_IPC_F_REPLY;
-        packet[20] = 0;
-        packet[21] = 0;
-        packet[22] = 0;
-        packet[23] = 1;
+        packet[6] = (unsigned char)(reply_type >> 8);
+        packet[7] = (unsigned char)reply_type;
+        packet[20] = (unsigned char)(wire_status >> 24);
+        packet[21] = (unsigned char)(wire_status >> 16);
+        packet[22] = (unsigned char)(wire_status >> 8);
+        packet[23] = (unsigned char)wire_status;
         packet[24] = 0;
         packet[25] = 0;
         packet[26] = 0;
@@ -388,7 +388,8 @@ int main(int argc, char **argv)
         waitpid(child, NULL, 0);
         return 1;
     }
-    if (test_reject_invalid_reply_status() < 0) {
+    if (test_reject_invalid_reply_status(MICROX_IPC_F_REPLY, 1) < 0 ||
+        test_reject_invalid_reply_status(MICROX_IPC_F_ERROR, 0) < 0) {
         perror("invalid IPC reply status was accepted");
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
