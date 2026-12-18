@@ -17,11 +17,12 @@ launch.conf contains exactly one executable declaration:
     Executable=bin/notes
 
 The identifier Notes resolves to Notes.app. Identifiers accept letters,
-digits, dot, underscore and hyphen only. The manifest is data, not a script. It is limited to 4095 bytes, rejects embedded
-NUL and malformed carriage returns, and accepts LF or CRLF line endings. The
-executable path must be relative to the bundle. Absolute paths, parent
-traversal, symlinks, writable-by-group/world files, set-ID executables, and non-regular
-or non-executable targets are rejected. Requests cannot supply commands or
+digits, dot, underscore and hyphen only. The manifest is data, not a script.
+It is limited to 4095 bytes, rejects embedded NUL and malformed carriage
+returns, and accepts LF or CRLF line endings. The executable path must be
+relative to the bundle. Absolute paths, parent traversal, symlinks,
+group/world-writable files, set-ID executables, and non-regular or
+non-executable targets are rejected. Requests cannot supply commands or
 arguments; there is no shell invocation.
 
 Start one daemon inside each logged-in user's session:
@@ -37,8 +38,8 @@ launchp_protocol.h and microx_call(), with LAUNCHP_ENDPOINT and the per-user
 launchp.sock path. The request contains only an application ID; executable
 paths and arbitrary command arguments are never accepted.
 
-The daemon runs applications as its own user and must not be run as root.
-The socket is per-user and MicroX authenticates peer credentials. The daemon
+The daemon runs applications as its own user and refuses to start with an
+effective UID of root. The socket is per-user and MicroX authenticates peer credentials. The daemon
 reaps exited application processes without leaving SIGCHLD ignored in launched
 applications, so applications retain normal child-process wait semantics.
 
