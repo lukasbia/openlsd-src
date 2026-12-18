@@ -821,6 +821,20 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
             _exit(126);
         }
         close_inherited_fds_except(error_pipe[1]);
+        /*
+         * A service must not inherit a caller's blocked signals. In
+         * particular, a blocked SIGTERM defeats the supervisor's shutdown
+         * protocol even after the service installs its own handler.
+         */
+        {
+            sigset_t empty_mask;
+
+            sigemptyset(&empty_mask);
+            if (sigprocmask(SIG_SETMASK, &empty_mask, NULL) < 0) {
+                report_exec_error(error_pipe[1], errno);
+                _exit(126);
+            }
+        }
         if (spec->drop_privileges) {
             /* Do not carry any supplementary group membership into a service. */
             if (setgroups(0, NULL) < 0 ||
