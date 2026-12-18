@@ -2495,6 +2495,9 @@ vm_map_clip_start(vm_map_t map, vm_map_entry_t entry, vm_offset_t startaddr)
 		if ((startaddr & (pagesizes[bdry_idx] - 1)) != 0)
 			return (KERN_INVALID_ARGUMENT);
 	}
+	if ((entry->eflags & MAP_ENTRY_STACK_GAP) == 0 &&
+	    entry->offset > (vm_ooffset_t)-1 - (startaddr - entry->start))
+		return (KERN_INVALID_ARGUMENT);
 
 	new_entry = vm_map_entry_clone(map, entry);
 
@@ -2568,6 +2571,9 @@ vm_map_clip_end(vm_map_t map, vm_map_entry_t entry, vm_offset_t endaddr)
 		if ((endaddr & (pagesizes[bdry_idx] - 1)) != 0)
 			return (KERN_INVALID_ARGUMENT);
 	}
+	if ((entry->eflags & MAP_ENTRY_STACK_GAP) == 0 &&
+	    entry->offset > (vm_ooffset_t)-1 - (endaddr - entry->start))
+		return (KERN_INVALID_ARGUMENT);
 
 	new_entry = vm_map_entry_clone(map, entry);
 
