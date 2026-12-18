@@ -1,0 +1,62 @@
+#!/bin/sh
+set -eu
+
+LAUNCHP_DIR=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+TMP=$(mktemp -d)
+DAEMON=
+cleanup() {
+    if [ -n "$DAEMON" ]; then
+        kill "$DAEMON" 2>/dev/null || true
+        wait "$DAEMON" 2>/dev/null || true
+    fi
+    rm -rf "$TMP"
+}
+trap cleanup EXIT HUP INT TERM
+
+mkdir -m 700 "$TMP/runtime" "$TMP/Applications"
+mkdir -m 755 "$TMP/Applications/Smoke.app"
+mkdir -m 755 "$TMP/Applications/Smoke.app/bin"
+cat > "$TMP/Applications/Smoke.app/launch.conf" <<'EOF'
+Executable=bin/smoke
+EOF
+cat > "$TMP/smoke.c" <<'EOF'
+#include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
+int main(void) {
+    const char *path = getenv("LAUNCHP_TEST_MARKER");
+    int fd;
+    if (path == NULL) return 2;
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return 3;
+    (void)write(fd, "started", 7);
+    close(fd);
+    return 0;
+}
+EOF
+${CC:-cc} -Wall -Wextra -Werror "$TMP/smoke.c" -o "$TMP/Applications/Smoke.app/bin/smoke"
+chmod 755 "$TMP/Applications/Smoke.app/bin/smoke"
+
+"$LAUNCHP_DIR/launchp" -s "$TMP/runtime/launchp.sock" -d "$TMP/Applications" &
+DAEMON=$!
+i=0
+while [ ! -S "$TMP/runtime/launchp.sock" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 100 ] || { echo "launchp socket did not appear" >&2; exit 1; }
+    sleep 0.05
+done
+
+LAUNCHP_TEST_MARKER="$TMP/started" XDG_RUNTIME_DIR="$TMP/runtime" \
+    "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/null
+i=0
+while [ ! -f "$TMP/started" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 100 ] || { echo "application was not executed" >&2; exit 1; }
+    sleep 0.05
+done
+
+if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Missing >/dev/null 2>&1; then
+    echo "missing application unexpectedly launched" >&2
+    exit 1
+fi
+echo "launchp disk application smoke test: PASS"
