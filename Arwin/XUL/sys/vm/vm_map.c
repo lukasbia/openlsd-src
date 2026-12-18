@@ -4588,7 +4588,7 @@ vm_map_stack(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	vm_map_lock(map);
 	vmemlim = lim_cur(curthread, RLIMIT_VMEM);
 	/* If we would blow our VMEM resource limit, no go */
-	if (map->size + init_ssize > vmemlim) {
+	if (map->size > vmemlim || init_ssize > vmemlim - map->size) {
 		rv = KERN_NO_SPACE;
 		goto out;
 	}
@@ -4711,7 +4711,7 @@ vm_map_growstack(vm_map_t map, vm_offset_t addr, vm_map_entry_t gap_entry)
 	struct proc *p;
 	struct vmspace *vm;
 	vm_offset_t gap_end, gap_start, grow_start;
-	vm_size_t grow_amount, guard, max_grow, sgp;
+	vm_size_t grow_amount, guard, max_grow, sgp, stacksize, wiredsize;
 	vm_prot_t prot, max;
 	rlim_t lmemlim, stacklim, vmemlim;
 	int rv, rv1 __diagused;
@@ -4775,7 +4775,9 @@ retry:
 	 */
 	is_procstack = addr >= (vm_offset_t)vm->vm_maxsaddr &&
 	    addr < (vm_offset_t)vm->vm_stacktop;
-	if (is_procstack && (ctob(vm->vm_ssize) + grow_amount > stacklim)) {
+	stacksize = ctob(vm->vm_ssize);
+	if (is_procstack && (stacksize > stacklim ||
+	    grow_amount > stacklim - stacksize)) {
 		if (report_stackoverflow)
 			uprintf("pid %d comm %s tid %d stack overflow\n",
 			    p->p_pid, p->p_comm, td->td_tid);
@@ -4794,24 +4796,35 @@ retry:
 	}
 #endif
 
-	grow_amount = roundup(grow_amount, sgrowsiz);
+	if (grow_amount > (vm_size_t)-1 - (sgrowsiz - 1))
+		grow_amount = max_grow;
+	else
+		grow_amount = roundup(grow_amount, sgrowsiz);
 	if (grow_amount > max_grow)
 		grow_amount = max_grow;
-	if (is_procstack && (ctob(vm->vm_ssize) + grow_amount > stacklim)) {
-		grow_amount = trunc_page((vm_size_t)stacklim) -
-		    ctob(vm->vm_ssize);
+	stacksize = ctob(vm->vm_ssize);
+	if (is_procstack) {
+		if (stacksize >= trunc_page((vm_size_t)stacklim)) {
+			rv = KERN_NO_SPACE;
+			goto out;
+		}
+		if (grow_amount > trunc_page((vm_size_t)stacklim) - stacksize)
+			grow_amount = trunc_page((vm_size_t)stacklim) - stacksize;
 	}
 
 #ifdef notyet
 	PROC_LOCK(p);
 	limit = racct_get_available(p, RACCT_STACK);
 	PROC_UNLOCK(p);
-	if (is_procstack && (ctob(vm->vm_ssize) + grow_amount > limit))
-		grow_amount = limit - ctob(vm->vm_ssize);
+	stacksize = ctob(vm->vm_ssize);
+	if (is_procstack && (stacksize > limit ||
+	    grow_amount > limit - stacksize))
+		grow_amount = limit > stacksize ? limit - stacksize : 0;
 #endif
 
 	if (!old_mlock && (map->flags & MAP_WIREFUTURE) != 0) {
-		if (ptoa(pmap_wired_count(map->pmap)) + grow_amount > lmemlim) {
+		wiredsize = ptoa(pmap_wired_count(map->pmap));
+		if (wiredsize > lmemlim || grow_amount > lmemlim - wiredsize) {
 			rv = KERN_NO_SPACE;
 			goto out;
 		}
@@ -4819,7 +4832,7 @@ retry:
 		if (racct_enable) {
 			PROC_LOCK(p);
 			if (racct_set(p, RACCT_MEMLOCK,
-			    ptoa(pmap_wired_count(map->pmap)) + grow_amount)) {
+			    wiredsize + grow_amount)) {
 				PROC_UNLOCK(p);
 				rv = KERN_NO_SPACE;
 				goto out;
@@ -4830,7 +4843,7 @@ retry:
 	}
 
 	/* If we would blow our VMEM resource limit, no go */
-	if (map->size + grow_amount > vmemlim) {
+	if (map->size > vmemlim || grow_amount > vmemlim - map->size) {
 		rv = KERN_NO_SPACE;
 		goto out;
 	}
