@@ -168,6 +168,20 @@ main(int argc, char **argv)
         close(3);
         return 1;
     }
+    /*
+     * The resource client needs fstat(), F_GETFL, and F_DUPFD_CLOEXEC.
+     * Do not delegate read, write, seek, or mmap rights on /dev/pci.
+     */
+    {
+        cap_rights_t rights;
+
+        cap_rights_init(&rights, CAP_IOCTL, CAP_FCNTL, CAP_FSTAT);
+        if (cap_rights_limit(3, &rights) < 0) {
+            perror("limit /dev/pci descriptor rights");
+            close(3);
+            return 1;
+        }
+    }
 
     /* Do not pass unrelated descriptors into the unprivileged driver. */
     closefrom(4);
