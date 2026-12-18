@@ -1668,8 +1668,25 @@ int
 smmu_detach(device_t dev)
 {
 	struct smmu_softc *sc;
+	int error;
 
 	sc = device_get_softc(dev);
+
+	if (sc->iommu_registered) {
+		IOMMU_LOCK(&sc->unit.iommu);
+		if (!LIST_EMPTY(&sc->unit.domain_list)) {
+			IOMMU_UNLOCK(&sc->unit.iommu);
+			device_printf(dev,
+			    "refusing detach while IOMMU domains are active\n");
+			return (EBUSY);
+		}
+		IOMMU_UNLOCK(&sc->unit.iommu);
+
+		error = iommu_unregister(&sc->unit.iommu);
+		if (error != 0)
+			return (error);
+		sc->iommu_registered = false;
+	}
 
 	bus_release_resources(dev, smmu_spec, sc->res);
 
