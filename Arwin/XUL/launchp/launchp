@@ -18,8 +18,8 @@ apply_environment()
 	*f*) __launchp_noglob=yes ;;
 	*) __launchp_noglob=no; set -f ;;
 	esac
-	IFS=' 	
-'
+	IFS=$(printf ' \t\n.')
+	IFS=${IFS%.}
 	__launchp_status=0
 	for __launchp_assignment in $launchp_environment; do
 		case $__launchp_assignment in
@@ -80,8 +80,8 @@ unset __launchp_exec_command
 __launchp_exec_command=$launchp_command
 if [ -n "${launchp_args:-}" ]; then
 	__launchp_ifs=$IFS
-	IFS=' 	
-'
+	IFS=$(printf ' \t\n.')
+	IFS=${IFS%.}
 	set -- $launchp_args
 	IFS=$__launchp_ifs
 else
