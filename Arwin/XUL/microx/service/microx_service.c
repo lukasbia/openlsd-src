@@ -278,6 +278,17 @@ set_nosigpipe(int fd)
 }
 
 static int
+set_socket_buffers(int fd)
+{
+    int size = (int)(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
+
+    if (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size)) < 0 ||
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) < 0)
+        return -1;
+    return 0;
+}
+
+static int
 make_address(const char *path, struct sockaddr_un *sun, socklen_t *len)
 {
     size_t n;
@@ -671,7 +682,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
         }
         flags = fcntl(client, F_GETFL, 0);
         if (flags >= 0 && fcntl(client, F_SETFL, flags & ~O_NONBLOCK) == 0 &&
-            set_cloexec(client) == 0 && set_nosigpipe(client) == 0)
+            set_cloexec(client) == 0 && set_nosigpipe(client) == 0 &&
+            set_socket_buffers(client) == 0)
             (void)handle_client(client, endpoint, handler, context);
         close(client);
     }
@@ -711,7 +723,8 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
         return -1;
     fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (fd < 0) return -1;
-    if (set_cloexec(fd) < 0 || set_nosigpipe(fd) < 0) {
+    if (set_cloexec(fd) < 0 || set_nosigpipe(fd) < 0 ||
+        set_socket_buffers(fd) < 0) {
         saved = errno; close(fd); errno = saved; return -1;
     }
     flags = fcntl(fd, F_GETFL, 0);
