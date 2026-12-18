@@ -93,4 +93,27 @@ unset launchp_environment launchp_command launchp_args launchp_env
 unset launchp_session_user launchp_user launchp_config launchp_enable
 unset __launchp_ifs __launchp_noglob __launchp_status
 unset __launchp_assignment __launchp_name
-exec "$__launchp_exec_command" "$@"
+unset __launchp_child __launchp_stop_requested
+__launchp_child=
+__launchp_stop_requested=0
+launchp_forward_signal()
+{
+	__launchp_stop_requested=1
+	if [ -n "$__launchp_child" ]; then
+		kill -TERM "$__launchp_child" 2>/dev/null || :
+	fi
+}
+trap 'launchp_forward_signal' INT TERM
+if [ "$__launchp_stop_requested" -eq 1 ]; then
+	exit 0
+fi
+"$__launchp_exec_command" "$@" &
+__launchp_child=$!
+if [ "$__launchp_stop_requested" -eq 1 ]; then
+	kill -TERM "$__launchp_child" 2>/dev/null || :
+fi
+wait "$__launchp_child"
+__launchp_status=$?
+trap - INT TERM
+unset __launchp_child __launchp_stop_requested __launchp_exec_command
+exit "$__launchp_status"
