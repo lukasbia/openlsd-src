@@ -113,6 +113,7 @@ iowifi7090_pci_attach(device_t dev)
 	int error;
 
 	sc = device_get_softc(dev);
+	sc->instance = NULL;
 	iowifi7090_pci_get_device(dev, &device);
 	error = IOWifi7090Attach(&device, &sc->instance);
 	if (error != 0) {
