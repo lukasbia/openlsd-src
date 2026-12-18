@@ -774,6 +774,7 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
         goto pipe_fail;
     if (pid == 0) {
         char *const fallback[] = { (char *)spec->program, NULL };
+        char *const empty_environment[] = { NULL };
 
         (void)close(error_pipe[0]);
         if (setpgid(0, 0) < 0) {
@@ -781,10 +782,6 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
             _exit(126);
         }
         close_inherited_fds_except(error_pipe[1]);
-        if (clearenv() < 0) {
-            report_exec_error(error_pipe[1], errno);
-            _exit(126);
-        }
         if (spec->drop_privileges) {
             /* Do not carry any supplementary group membership into a service. */
             if (setgroups(0, NULL) < 0 ||
@@ -798,7 +795,8 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
                 _exit(126);
             }
         }
-        execv(spec->program, spec->argv ? spec->argv : fallback);
+        execve(spec->program, spec->argv ? spec->argv : fallback,
+            empty_environment);
         report_exec_error(error_pipe[1], errno);
         _exit(127);
     }
