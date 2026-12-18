@@ -768,12 +768,7 @@ kmap_alloc_wait(vm_map_t map, vm_size_t size, vm_size_t guard_size)
 		addr = vm_map_findspace(map, vm_map_min(map), total_size);
 		if (addr + total_size <= vm_map_max(map))
 			break;
-		/* no space now; see if we can ever get space */
-		if (vm_map_max(map) - vm_map_min(map) < total_size) {
-			vm_map_unlock(map);
-			swap_release(size);
-			return (0);
-		}
+		/* No space is available now; wait for a free. */
 		vm_map_modflags(map, MAP_NEEDS_WAKEUP, 0);
 		vm_map_unlock_and_wait(map, 0);
 	}
