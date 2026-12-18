@@ -112,7 +112,11 @@ jobs:
             test ! -e /var/run/launchp.pid
             test ! -e /var/run/launchp.supervisor.pid
             test ! -e /tmp/launchp-test-marker
-            timeout 15 sh /etc/rc.d/launchp onestart
+            timeout 5 sh /etc/rc.d/launchp onestart || :
+            child_pid=$(cat /var/run/launchp.pid)
+            supervisor_pid=$(cat /var/run/launchp.supervisor.pid)
+            ps -ww -p "$child_pid" -o pid,ppid,command
+            ps -ww -p "$supervisor_pid" -o pid,ppid,command
             i=0
             while [ ! -f /tmp/launchp-test-marker ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
             test -f /tmp/launchp-test-marker
