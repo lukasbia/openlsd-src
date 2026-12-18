@@ -62,46 +62,7 @@ fi
 command="/usr/sbin/daemon"
 pidfile="/var/run/launchp.pid"
 command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
-export launchp_command launchp_args
-
-launchp_export_env()
-{
-	[ -n "$launchp_env" ] || return 0
-	_launchp_old_ifs=$IFS
-	case $- in
-	*f*) _launchp_old_noglob=yes ;;
-	*) _launchp_old_noglob=no; set -f ;;
-	esac
-	IFS=' 	
-'
-	_launchp_status=0
-	for _launchp_assignment in $launchp_env; do
-		case $_launchp_assignment in
-		*=*) ;;
-		*)
-			echo "launchp: invalid environment assignment" >&2
-			_launchp_status=1
-			break
-			;;
-		esac
-		_launchp_name=${_launchp_assignment%%=*}
-		case $_launchp_name in
-		''|[0-9]*|*[!A-Za-z0-9_]*)
-			echo "launchp: invalid environment variable name: $_launchp_name" >&2
-			_launchp_status=1
-			break
-			;;
-		esac
-		export "$_launchp_assignment" || {
-			echo "launchp: cannot export environment assignment" >&2
-			_launchp_status=1
-			break
-		}
-	done
-	IFS=$_launchp_old_ifs
-	[ "$_launchp_old_noglob" = yes ] || set +f
-	return "$_launchp_status"
-}
+export launchp_command launchp_args launchp_env
 
 launchp_prestart()
 {
@@ -136,7 +97,6 @@ launchp_prestart()
 		echo "launchp: interface executable is unavailable: $launchp_command" >&2
 		return 1
 	fi
-	launchp_export_env || return 1
 	return 0
 }
 
