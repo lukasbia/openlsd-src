@@ -79,6 +79,13 @@ launchp_prestart()
 		return 1
 		;;
 	esac
+	case $launchp_user in
+	*[!0-9]*) ;;
+	*)
+		echo "launchp: account must be specified by login name, not numeric UID" >&2
+		return 1
+		;;
+	esac
 	launchp_uid=$(id -u "$launchp_user" 2>/dev/null) || {
 		echo "launchp: unknown account: $launchp_user" >&2
 		return 1
