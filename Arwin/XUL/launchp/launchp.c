@@ -48,6 +48,7 @@ read_manifest(int bundle_fd, char *executable, size_t capacity)
     char data[MANIFEST_MAX + 1], *line, *saveptr = NULL;
     struct stat st;
     ssize_t n;
+    size_t used = 0;
     int fd, found = 0;
 
     fd = openat(bundle_fd, "launch.conf", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -60,28 +61,29 @@ read_manifest(int bundle_fd, char *executable, size_t capacity)
         errno = saved;
         return -1;
     }
-    n = read(fd, data, sizeof(data));
-    if (n < 0) {
-        int saved = errno;
-        close(fd);
-        errno = saved;
-        return -1;
-    }
-    if ((size_t)n >= MANIFEST_MAX) {
-        close(fd);
-        errno = EFBIG;
-        return -1;
-    }
-    {
-        char extra;
-        if (read(fd, &extra, 1) != 0) {
+    while (used < sizeof(data)) {
+        n = read(fd, data + used, sizeof(data) - used);
+        if (n > 0) {
+            used += (size_t)n;
+            continue;
+        }
+        if (n == 0)
+            break;
+        if (errno == EINTR)
+            continue;
+        {
+            int saved = errno;
             close(fd);
-            errno = EFBIG;
+            errno = saved;
             return -1;
         }
     }
     close(fd);
-    data[n] = '\0';
+    if (used >= MANIFEST_MAX) {
+        errno = EFBIG;
+        return -1;
+    }
+    data[used] = '\0';
     for (line = strtok_r(data, "\n", &saveptr); line != NULL;
         line = strtok_r(NULL, "\n", &saveptr)) {
         char *value;
