@@ -562,6 +562,56 @@ test_reject_nonzero_request_status(const char *path)
 }
 
 static int
+test_reject_foreign_server_uid(void)
+{
+    char path[128];
+    pid_t child;
+    int status, i, result = -1;
+
+    if (geteuid() != 0)
+        return (0);
+    (void)snprintf(path, sizeof(path), "/tmp/microx-foreign-%ld.sock",
+        (long)getpid());
+    (void)unlink(path);
+    child = fork();
+    if (child < 0)
+        return (-1);
+    if (child == 0) {
+        if (setgid((gid_t)65534) < 0 || setuid((uid_t)65534) < 0)
+            _exit(2);
+        _exit(microx_service_serve(path, 19, echo_handler, NULL) == 0 ?
+            0 : 1);
+    }
+    for (i = 0; i < 200; i++) {
+        char reply[8];
+        size_t reply_size = sizeof(reply);
+
+        if (microx_call(path, 19, "probe", 5, reply, &reply_size, 100) < 0) {
+            if (errno == EACCES) {
+                result = 0;
+                break;
+            }
+            if (errno != ENOENT && errno != ECONNREFUSED &&
+                errno != ETIMEDOUT)
+                break;
+        }
+        {
+            struct timespec pause = { .tv_sec = 0, .tv_nsec = 10000000L };
+            (void)nanosleep(&pause, NULL);
+        }
+    }
+    (void)kill(child, SIGTERM);
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+        ;
+    (void)unlink(path);
+    if (result != 0) {
+        errno = EPROTO;
+        return (-1);
+    }
+    return (0);
+}
+
+static int
 test_reject_writable_socket_directory(void)
 {
     char directory[] = "/tmp/microx-unsafe-XXXXXX";
@@ -653,6 +703,10 @@ int main(int argc, char **argv)
     unlink(path);
     if (test_reject_writable_socket_directory() < 0) {
         perror("writable socket directory was not rejected");
+        return 1;
+    }
+    if (test_reject_foreign_server_uid() < 0) {
+        perror("foreign MicroX server UID was accepted");
         return 1;
     }
     child = fork();
