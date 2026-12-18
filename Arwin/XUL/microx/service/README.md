@@ -188,9 +188,12 @@ supplementary groups before setgid/setuid and exec. The configuration format
 has no environment-variable pass-through, so services should use absolute
 executable paths and explicit arguments. The IPC server authenticates local peers and accepts only clients with the
 same effective UID as the service. This is a same-UID boundary, not a
-per-client capability or fine-grained ACL system. Services that deliberately
-create a new session can escape their supervisor's process group and need a
-separate containment mechanism.
+per-client capability or fine-grained ACL system. UID/GID dropping is not a
+filesystem sandbox: services retain normal access to files permitted to that
+identity and inherit the supervisor's working directory. Use separate service
+accounts and filesystem permissions. Services that deliberately create a new
+session can escape their supervisor's process group and need a separate
+containment mechanism.
 
 Handlers must validate operation-specific payloads and make restart recovery
 idempotent. Health-check RPCs and durable service-state recovery are not
