@@ -74,8 +74,8 @@ printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
 cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
 
 # Environment values are exported literally; command substitutions are not evaluated.
-launchp_environmentironment="DISPLAY=\$(touch $TESTDIR/injected)" sh "$LAUNCHP" start
-[ ! -e "$TESTDIR/injected" ] || fail "environment value was evaluated as shell code"
+launchp_environment='DISPLAY=$(id)' sh "$LAUNCHP" start
+grep -F '$(id)' "$TESTDIR/env-output" >/dev/null || fail "environment value was evaluated as shell code"
 
 for invalid_env in '1BAD=value' 'launchp_command=/bin/true' '__launchp_ifs=changed'; do
 	if launchp_environmentironment="$invalid_env" launchp_command="$TESTDIR/target" sh "$LAUNCHP" start >/dev/null 2>&1; then
