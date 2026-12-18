@@ -280,7 +280,7 @@ set_nosigpipe(int fd)
 static int
 set_socket_buffers(int fd)
 {
-    int size = (int)(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
+    int size = (int)(2u * (MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD));
 
     if (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size)) < 0 ||
         setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) < 0)
