@@ -210,6 +210,8 @@ void
 kva_free(void *addr, vm_size_t size)
 {
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return;
 	size = round_page(size);
 	vmem_xfree(kernel_arena, (uintptr_t)addr, size);
 }
@@ -486,6 +488,8 @@ kmem_subinit(vm_map_t map, vm_map_t parent, vm_offset_t *min, vm_offset_t *max,
 {
 	int ret;
 
+	if (size > (vm_size_t)-1 - PAGE_MASK)
+		panic("kmem_subinit: size overflow");
 	size = round_page(size);
 
 	*min = vm_map_min(parent);
