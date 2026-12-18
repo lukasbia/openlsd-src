@@ -1063,7 +1063,13 @@ vm_object_page_clean(vm_object_t object, vm_ooffset_t start, vm_ooffset_t end,
 	pagerflags |= (flags & OBJPC_INVAL) != 0 ? VM_PAGER_PUT_INVAL : 0;
 
 	tstart = OFF_TO_IDX(start);
-	tend = (end == 0) ? object->size : OFF_TO_IDX(end + PAGE_MASK);
+	if (end == 0) {
+		tend = object->size;
+	} else {
+		tend = OFF_TO_IDX(end);
+		if ((end & PAGE_MASK) != 0)
+			tend++;
+	}
 	allclean = tstart == 0 && tend >= object->size;
 	res = TRUE;
 	vm_page_iter_init(&pages, object);
