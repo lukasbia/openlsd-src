@@ -120,7 +120,7 @@ static int test_service_crash_isolation(const char *self)
     fault_argv[0]=(char *)self; fault_argv[1]="--serve-fault"; fault_argv[2]=fault_path; fault_argv[3]="8"; fault_argv[4]=NULL;
     stable_argv[0]=(char *)self; stable_argv[1]="--serve-echo"; stable_argv[2]=stable_path; stable_argv[3]="9"; stable_argv[4]=worker_path; stable_argv[5]=NULL;
     memset(specs, 0, sizeof(specs));
-    specs[0].name="fault-injection"; specs[0].socket_path=fault_path; specs[0].program=self; specs[0].argv=fault_argv; specs[0].endpoint=8; specs[0].restart_delay_ms=25; specs[0].max_restarts=5;
+    specs[0].name="fault-injection"; specs[0].socket_path=fault_path; specs[0].program=self; specs[0].argv=fault_argv; specs[0].endpoint=8; specs[0].restart_delay_ms=25; specs[0].max_restarts=1;
     specs[1].name="stable-peer"; specs[1].socket_path=stable_path; specs[1].program=self; specs[1].argv=stable_argv; specs[1].endpoint=9; specs[1].restart_delay_ms=25; specs[1].max_restarts=5;
     supervisor=fork(); if (supervisor < 0) return -1;
     if (supervisor == 0) _exit(microx_supervisor_run(specs, 2) == 0 ? 0 : 1);
@@ -137,7 +137,32 @@ static int test_service_crash_isolation(const char *self)
     }
     reply_size=sizeof(reply);
     if (microx_call(fault_path, 8, "crash", 5, reply, &reply_size, 500) == 0) { errno=EPROTO; goto fail; }
-    if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 || wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 || kill(supervisor, 0) < 0) goto fail;
+    if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 ||
+        wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 ||
+        kill(supervisor, 0) < 0)
+        goto fail;
+
+    /* Exhaust the faulting service's one-restart budget. Its peer must live. */
+    reply_size = sizeof(reply);
+    if (microx_call(fault_path, 8, "crash", 5, reply, &reply_size, 500) == 0) {
+        errno = EPROTO;
+        goto fail;
+    }
+    {
+        unsigned attempt;
+        for (attempt = 0; attempt < 200 && access(fault_path, F_OK) == 0;
+            attempt++) {
+            struct timespec pause = { .tv_sec = 0, .tv_nsec = 10000000L };
+            nanosleep(&pause, NULL);
+        }
+        if (access(fault_path, F_OK) == 0 ||
+            wait_reply(stable_path, 9, "surviving-peer", 14,
+                "surviving-peer", 14) < 0 ||
+            kill(supervisor, 0) < 0) {
+            errno = ECHILD;
+            goto fail;
+        }
+    }
     /*
      * Replace a live service pathname. Neither the service nor supervisor
      * may unlink the replacement during orderly shutdown.
