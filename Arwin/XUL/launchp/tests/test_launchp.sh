@@ -113,7 +113,7 @@ int main(int argc, char **argv) {
     return errno == ENOENT ? 0 : 3;
 }
 EOF
-\${CC:-cc} -Wall -Wextra -Werror -I"$LAUNCHP_DIR/../microx/service" \
+${CC:-cc} -Wall -Wextra -Werror -I"$LAUNCHP_DIR/../microx/service" \
     -I"$LAUNCHP_DIR" "$TMP/error_probe.c" \
     "$LAUNCHP_DIR/../microx/service/microx_service.c" -o "$TMP/error_probe"
 "$TMP/error_probe" "$TMP/runtime/launchp.sock"
