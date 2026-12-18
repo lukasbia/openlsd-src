@@ -9,9 +9,11 @@ separate from PID 1 and the inherited FreeBSD startup implementation.
    transitions and invokes the existing `/etc/rc` startup sequence.
 2. The rc ordering system starts `launchp` after the `LOGIN` dependency.
 3. The rc service validates the configured account and absolute executable.
-4. The service uses FreeBSD `daemon(8)` to drop privileges, track the supervisor
-   with a pidfile, and restart a failed interface up to ten times with a delay.
-5. The launcher replaces itself with the configured interface process.
+4. FreeBSD `daemon(8)` runs the launcher as the configured non-root account,
+   tracks launcher and supervisor PIDs separately, and restarts a failed session
+   up to ten times with a delay.
+5. The launcher starts the interface as a child, forwards shutdown signals, and
+   waits for the interface to exit.
 
 ## Configuration
 
@@ -56,8 +58,9 @@ service launchp start
 service launchp status
 ```
 
-Use `service launchp stop` to stop the supervised interface. The service can
-still be stopped and queried if its configuration later becomes invalid.
+Use `service launchp stop` to stop the supervised interface. The service tracks
+the launcher PID for status and signals the daemon supervisor for shutdown. It
+can still be stopped and queried if its configuration later becomes invalid.
 
 ## Scope and integration
 
