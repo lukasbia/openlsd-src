@@ -893,7 +893,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
         }
         if (!any_active) {
-            failure_errno = ELOOP;
+            if (failure_errno == 0)
+                failure_errno = ELOOP;
             failed = 1;
             break;
         }
