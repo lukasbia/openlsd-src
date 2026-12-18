@@ -7,7 +7,7 @@ set -eu
 LAUNCHP=$(dirname "$0")/../launchp
 TMPDIR_BASE=${TMPDIR:-/tmp}
 TESTDIR=$(mktemp -d "$TMPDIR_BASE/launchp-test.XXXXXX")
-trap 'rm -rf "$TESTDIR"' EXIT HUP INT TERM
+trap 'rm -rf "$TESTDIR"' EXIT
 
 fail()
 {
