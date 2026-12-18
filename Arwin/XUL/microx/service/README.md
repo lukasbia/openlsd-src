@@ -188,9 +188,9 @@ under a dedicated UID/GID; the child clears supplementary groups before applying
 the target GID/UID, then calls `execve()` with an explicit empty environment.
 No supervisor environment variables are inherited by the service. The configuration format
 has no environment-variable pass-through, so services should use absolute
-executable paths and explicit arguments. The IPC server authenticates local peers and accepts only clients with the
-same effective UID as the service. This is a same-UID boundary, not a
-per-client capability or fine-grained ACL system. UID/GID dropping is not a
+executable paths and explicit arguments. Both sides of an IPC connection authenticate local peer credentials and
+accept only a peer with the same effective UID. This is a same-UID boundary,
+not a per-client capability or fine-grained ACL system. UID/GID dropping is not a
 filesystem sandbox: services retain normal access to files permitted to that
 identity and inherit the supervisor's working directory. Use separate service
 accounts and filesystem permissions. Services that deliberately create a new
