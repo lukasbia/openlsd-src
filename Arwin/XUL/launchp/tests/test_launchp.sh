@@ -79,6 +79,16 @@ if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/nul
 fi
 [ ! -e "$TMP/started" ] || { echo "malformed CR manifest launched application" >&2; exit 1; }
 
+# A well-formed CRLF manifest remains supported.
+printf 'Executable=bin/smoke\\r\\n' > "$TMP/Applications/Smoke.app/launch.conf"
+XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/null
+i=0
+while [ ! -f "$TMP/started" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 100 ] || { echo "CRLF manifest application was not executed" >&2; exit 1; }
+    sleep 0.05
+done
+
 if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Missing >/dev/null 2>&1; then
     echo "missing application unexpectedly launched" >&2
     exit 1
