@@ -26,8 +26,10 @@ Copy `/usr/local/etc/launchp.conf.sample` to
 
 For graphical sessions, configure the display server's required variables (for
 example `DISPLAY` and `XAUTHORITY` for X11, or `XDG_RUNTIME_DIR` and
-`WAYLAND_DISPLAY` for Wayland). The rc subsystem applies `launchp_env` before
-starting the supervisor, so these values are inherited by the interface.
+`WAYLAND_DISPLAY` for Wayland). The rc service passes `launchp_env` to the launcher. The launcher validates
+whitespace-delimited `NAME=VALUE` assignments, rejects reserved internal names,
+and exports the values immediately before executing the interface. Values
+cannot contain whitespace; shell expressions are never evaluated.
 
 The configuration file must be root-owned and not group/world writable. The
 service is disabled by default. An unset or invalid executable fails without
