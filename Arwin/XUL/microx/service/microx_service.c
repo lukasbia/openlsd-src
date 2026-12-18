@@ -164,7 +164,9 @@ validate_service_socket_parent(const struct microx_service_spec *spec)
     if (validate_socket_parent(spec->socket_path) < 0)
         return -1;
     slash = strrchr(spec->socket_path, '/');
-    if (slash == NULL || slash == spec->socket_path) {
+    if (slash == NULL) {
+        parent = strdup(".");
+    } else if (slash == spec->socket_path) {
         parent = strdup("/");
     } else {
         length = (size_t)(slash - spec->socket_path);
