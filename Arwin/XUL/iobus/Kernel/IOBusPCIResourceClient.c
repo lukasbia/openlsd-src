@@ -18,6 +18,16 @@
 #include <string.h>
 #include <unistd.h>
 
+void
+IOBusPCIResourceInit(struct IOBusPCIResource *resource)
+{
+    if (resource == NULL)
+        return;
+    resource->fd = -1;
+    resource->lease_id = 0;
+    resource->length = 0;
+}
+
 static int
 valid_width(uint32_t width)
 {
@@ -140,9 +150,11 @@ IOBusPCIResourceOpenFD(struct IOBusPCIResource *resource, int pci_fd,
         errno = EINVAL;
         return -1;
     }
-    resource->fd = -1;
-    resource->lease_id = 0;
-    resource->length = 0;
+    if (resource->fd != -1 || resource->lease_id != 0 ||
+        resource->length != 0) {
+        errno = EBUSY;
+        return -1;
+    }
     flags = fcntl(pci_fd, F_GETFL);
     if (flags < 0)
         return -1;

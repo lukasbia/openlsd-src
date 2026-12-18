@@ -118,8 +118,11 @@ supplementary groups, drops GID/UID, and execs the driver. The service receives
 `IOBUS_PCI_BAR_MASK`. The privileged binding ioctl is not delegated.
 
 The user-space library `IOBusPCIResourceClient.h/.c` provides
-`IOBusPCIResourceEnumerate()`, `IOBusPCIResourceReadConfig()`, and
-`IOBusPCIResourceOpenFD()`. It duplicates the inherited descriptor and
+`IOBusPCIResourceInit()` and `IOBUS_PCI_RESOURCE_INITIALIZER` for initializing
+resource handles before their first open, plus `IOBusPCIResourceEnumerate()`, `IOBusPCIResourceReadConfig()`, and
+`IOBusPCIResourceOpenFD()`. Callers must initialize each handle before its
+first open; opening an already-active handle returns `EBUSY` without replacing
+or leaking its descriptor or lease. The client duplicates the inherited descriptor and
 acquires a kernel BAR lease. The duplicate shares the same per-open kernel
 lease set. BAR read/write helpers reject unaligned or out-of-range accesses
 before issuing an ioctl; writes also reject values that do not fit the

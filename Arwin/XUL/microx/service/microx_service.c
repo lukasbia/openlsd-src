@@ -281,7 +281,10 @@ static int
 make_address(const char *path, struct sockaddr_un *sun, socklen_t *len)
 {
     size_t n;
-    if (path == NULL || sun == NULL || len == NULL) { errno = EINVAL; return -1; }
+    if (sun == NULL || len == NULL || !valid_absolute_socket_path(path)) {
+        errno = EINVAL;
+        return -1;
+    }
     n = strlen(path);
     if (n == 0 || n >= sizeof(sun->sun_path)) { errno = ENAMETOOLONG; return -1; }
     memset(sun, 0, sizeof(*sun));

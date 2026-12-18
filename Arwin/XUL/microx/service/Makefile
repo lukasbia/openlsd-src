@@ -13,10 +13,11 @@ test: test_pci_driver_exec_args test_iobus_pci_resource_client
 test_pci_driver_exec_args: iobus_pci_driver_exec
 	sh tests/test_pci_driver_exec_args.sh ./iobus_pci_driver_exec
 
-test_iobus_pci_resource_client: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c iobus_pci_resource_client.o
-	$(CC) $(CFLAGS) -I../../iobus/Kernel -I../../sys ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c iobus_pci_resource_client.o -o $@
+test_iobus_pci_resource_client: iobus_pci_resource_client_test
+	./iobus_pci_resource_client_test
 
-	./test_iobus_pci_resource_client
+iobus_pci_resource_client_test: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c ../../iobus/Kernel/IOBusPCIResourceClient.h iobus_pci_resource_client.o
+	$(CC) $(CFLAGS) -I../../iobus/Kernel -I../../sys ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c iobus_pci_resource_client.o -o $@
 endif
 
 example_echo_service: example_echo_service.c microx_service.c microx_service.h
@@ -73,6 +74,6 @@ install: all
 	install -m 0644 services.conf.example $(DESTDIR)/etc/microx/
 
 clean:
-	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service test_iobus_pci_protocol iobus_pci_protocol.o iobus_pci_client iobus_pci_broker iobus_pci_driver_exec iobus_pci_resource_client.o libiobus_pci_resource.a test_iobus_pci_resource_client example_echo_service
+	rm -f microx_service.o libmicrox_service.a microx_supervisord test_microx_service test_iobus_pci_protocol iobus_pci_protocol.o iobus_pci_client iobus_pci_broker iobus_pci_driver_exec iobus_pci_resource_client.o libiobus_pci_resource.a iobus_pci_resource_client_test example_echo_service
 
-.PHONY: all test install clean
+.PHONY: all test install clean test_iobus_pci_resource_client

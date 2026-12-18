@@ -27,9 +27,11 @@ int
 main(void)
 {
     struct IOBusPCIResource resource;
+    struct IOBusPCIResource unopened;
     uint64_t value = 0;
     int failures = 0;
 
+    IOBusPCIResourceInit(&resource);
     resource.fd = open("/dev/null", O_RDWR | O_CLOEXEC);
     if (resource.fd < 0) {
         perror("open /dev/null");
@@ -37,6 +39,24 @@ main(void)
     }
     resource.lease_id = 1;
     resource.length = 16;
+
+    IOBusPCIResourceInit(&unopened);
+    failures += expect_error("failed open preserves initialized handle",
+        IOBusPCIResourceOpenFD(&unopened, resource.fd, 0, 0, 0, 0, 0,
+            0, IOBUS_PCI_RESOURCE_READ_ONLY, &value), ENOTTY) != 0;
+    if (unopened.fd != -1 || unopened.lease_id != 0 ||
+        unopened.length != 0) {
+        fprintf(stderr, "failed open corrupted the initialized handle\n");
+        failures++;
+    }
+
+    failures += expect_error("open refuses an active resource handle",
+        IOBusPCIResourceOpenFD(&resource, resource.fd, 0, 0, 0, 0, 0,
+            0, IOBUS_PCI_RESOURCE_READ_ONLY, &value), EBUSY) != 0;
+    if (fcntl(resource.fd, F_GETFD) < 0) {
+        perror("active resource descriptor was lost");
+        failures++;
+    }
 
     failures += expect_error("out-of-range read",
         IOBusPCIResourceRead(&resource, 14, 4, &value), EINVAL) != 0;

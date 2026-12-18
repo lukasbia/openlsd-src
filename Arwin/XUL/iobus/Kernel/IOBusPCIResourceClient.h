@@ -19,6 +19,11 @@ struct IOBusPCIResource {
     uint64_t length;
 };
 
+/* Initialize before the first Open/OpenFD call; active handles cannot reopen. */
+#define IOBUS_PCI_RESOURCE_INITIALIZER { -1, 0, 0 }
+
+void IOBusPCIResourceInit(struct IOBusPCIResource *resource);
+
 #define IOBUS_PCI_RESOURCE_READ_ONLY 0u
 #define IOBUS_PCI_RESOURCE_READ_WRITE 1u
 

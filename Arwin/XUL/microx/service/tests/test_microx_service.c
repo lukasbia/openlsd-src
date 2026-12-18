@@ -792,6 +792,22 @@ int main(int argc, char **argv)
     if (argc > 1 && strcmp(argv[1], "--serve-fault") == 0) return serve_mode(argc, argv, 1);
     if (argc > 1 && strcmp(argv[1], "--serve-echo") == 0) return serve_mode(argc, argv, 0);
     unlink(path);
+    reply_size = sizeof(reply);
+    if (microx_call("relative-microx.sock", 7, payload, sizeof(payload),
+        reply, &reply_size, 10) == 0 || errno != EINVAL) {
+        fprintf(stderr, "IPC client accepted a relative socket path\\n");
+        return 1;
+    }
+    if (microx_service_serve("relative-microx.sock", 13,
+        echo_handler, NULL) == 0 || errno != EINVAL) {
+        fprintf(stderr, "IPC server accepted a relative socket path\\n");
+        return 1;
+    }
+    if (microx_call("/tmp/../tmp/microx-invalid.sock", 7, payload,
+        sizeof(payload), reply, &reply_size, 10) == 0 || errno != EINVAL) {
+        fprintf(stderr, "IPC client accepted a non-canonical socket path\\n");
+        return 1;
+    }
     if (test_reject_writable_socket_directory() < 0) {
         perror("writable socket directory was not rejected");
         return 1;
