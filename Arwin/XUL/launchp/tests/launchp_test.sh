@@ -33,6 +33,26 @@ if [ "$(id -u)" -eq 0 ]; then
 	exit 0
 fi
 
+for bad_command in relative/path "$TESTDIR/missing"; do
+	if launchp_command="$bad_command" sh "$LAUNCHP" start >/dev/null 2>&1; then
+		fail "accepted invalid executable path: $bad_command"
+	else
+		status=$?
+		[ "$status" -eq 78 ] || fail "invalid path returned $status, expected 78"
+	fi
+done
+
+cat > "$TESTDIR/not-executable" <<'TARGET'
+#!/bin/sh
+exit 0
+TARGET
+if launchp_command="$TESTDIR/not-executable" sh "$LAUNCHP" start >/dev/null 2>&1; then
+	fail "accepted a non-executable interface"
+else
+	status=$?
+	[ "$status" -eq 78 ] || fail "non-executable returned $status, expected 78"
+fi
+
 cat > "$TESTDIR/target" <<'TARGET'
 #!/bin/sh
 printf '%s\n' "$@" > "$LAUNCHP_TEST_OUTPUT"
