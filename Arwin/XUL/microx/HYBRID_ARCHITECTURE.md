@@ -139,8 +139,8 @@ complete.
 There is not yet a system-wide operation registry or dual-backend dispatcher.
 The existing BSD IPC primitives and `libmicrox_service` RPC are separate
 facilities; they do not automatically share operation definitions or select a
-kernel-local versus isolated route. MSG-01 in `PROJECT_TASKS.md` tracks that
-implementation. The policy above describes the target architecture, not a
+kernel-local versus isolated route. MSG-01 records the policy; MSG-02 and
+MSG-03 in `PROJECT_TASKS.md` track implementation and system-wide migration. The policy above describes the target architecture, not a
 claim that the repository already uses both messaging modes throughout.
 
 ## Modification notice
