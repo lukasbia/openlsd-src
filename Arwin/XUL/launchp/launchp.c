@@ -3,6 +3,7 @@
  * Copyright (c) 2026 OpenLSD contributors.
  * OpenLSD modification notice: OpenLSD disk application launcher.
  */
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
 #include "launchp_protocol.h"
