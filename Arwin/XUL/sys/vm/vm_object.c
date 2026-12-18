@@ -1236,8 +1236,7 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
 			fsync_after = FALSE;
 		}
 		VM_OBJECT_WLOCK(object);
-		res = vm_object_page_clean(object, offset, offset + size,
-		    flags);
+		res = vm_object_page_clean(object, offset, end_offset, flags);
 		VM_OBJECT_WUNLOCK(object);
 		if (fsync_after) {
 			for (;;) {
