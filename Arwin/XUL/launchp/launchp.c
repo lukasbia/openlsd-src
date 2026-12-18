@@ -313,13 +313,17 @@ handle_request(uint32_t endpoint, uint64_t request_id, const void *request,
 
     if (endpoint != LAUNCHP_ENDPOINT || request == NULL ||
         request_size != sizeof(*input) || reply == NULL ||
-        reply_size == NULL || *reply_size < sizeof(output))
-        return EINVAL;
+        reply_size == NULL || *reply_size < sizeof(output)) {
+        errno = EINVAL;
+        return -1;
+    }
     if (memchr(input->app_id, '\0', sizeof(input->app_id)) == NULL ||
-        !valid_id(input->app_id))
-        return EINVAL;
+        !valid_id(input->app_id)) {
+        errno = EINVAL;
+        return -1;
+    }
     if (launch_app((const char *)context, input->app_id, &pid) < 0)
-        return errno;
+        return -1;
     output.pid = (int32_t)pid;
     memcpy(reply, &output, sizeof(output));
     *reply_size = sizeof(output);
