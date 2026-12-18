@@ -746,6 +746,19 @@ int main(int argc, char **argv)
         if (lines != 3) { fprintf(stderr, "expected initial start plus 2 restarts, got %d\n", lines); return 1; }
     }
     {
+        struct microx_service_spec ambiguous = {
+            .name = "ambiguous-socket-path",
+            .socket_path = "/tmp/../tmp/microx-ambiguous.sock",
+            .program = argv[0],
+            .endpoint = 10
+        };
+
+        if (microx_supervisor_run(&ambiguous, 1) == 0 || errno != EINVAL) {
+            fprintf(stderr, "supervisor accepted a socket path containing dot-dot\n");
+            return 1;
+        }
+    }
+    {
         struct microx_service_spec duplicate[2] = {
             { .name = "one", .socket_path = "/tmp/microx-one.sock",
               .program = argv[0], .endpoint = 11 },
