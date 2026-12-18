@@ -138,8 +138,29 @@ static int test_service_crash_isolation(const char *self)
     reply_size=sizeof(reply);
     if (microx_call(fault_path, 8, "crash", 5, reply, &reply_size, 500) == 0) { errno=EPROTO; goto fail; }
     if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 || wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 || kill(supervisor, 0) < 0) goto fail;
+    /*
+     * Replace a live service pathname. Neither the service nor supervisor
+     * may unlink the replacement during orderly shutdown.
+     */
+    if (unlink(stable_path) < 0)
+        goto fail;
+    {
+        int replacement = open(stable_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (replacement < 0)
+            goto fail;
+        (void)close(replacement);
+    }
     (void)kill(supervisor, SIGTERM);
     if (waitpid(supervisor, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) { errno=ECHILD; return -1; }
+    {
+        struct stat replacement_st;
+        if (lstat(stable_path, &replacement_st) < 0 ||
+            !S_ISREG(replacement_st.st_mode)) {
+            errno = EIO;
+            return -1;
+        }
+        (void)unlink(stable_path);
+    }
     { char stopped[8] = {0}; int fd = open(worker_path, O_RDONLY); if (fd < 0) { errno=ECHILD; return -1; } (void)read(fd, stopped, sizeof(stopped)); (void)close(fd); (void)unlink(worker_path); if (memcmp(stopped, "stopped", 7) != 0) { errno=ECHILD; return -1; } }
     return 0;
 fail:
