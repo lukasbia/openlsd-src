@@ -15,6 +15,10 @@ fail()
 	exit 1
 }
 
+if grep -Eq '^[[:space:]]*launchp_enable=' "$(dirname "$0")/../launchp.conf.sample"; then
+	fail "sample config must not override the rc.conf enable flag"
+fi
+
 if sh "$LAUNCHP" invalid >/dev/null 2>&1; then
 	fail "accepted an invalid command"
 else
