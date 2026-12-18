@@ -41,7 +41,8 @@ report_supplementary_groups(const char *path)
     count = getgroups(0, NULL);
     if (count < 0)
         return 2;
-    length = snprintf(value, sizeof(value), "%d", count);
+    length = snprintf(value, sizeof(value), "%d:%s", count,
+        getenv("MICROX_TEST_SECRET") == NULL ? "clean" : "leaked");
     if (length < 0 || (size_t)length >= sizeof(value))
         return 2;
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
@@ -851,6 +852,10 @@ int main(int argc, char **argv)
             group_spec.drop_privileges = 1;
             group_spec.run_uid = 1;
             group_spec.run_gid = 1;
+            if (setenv("MICROX_TEST_SECRET", "must-not-leak", 1) < 0) {
+                perror("set environment isolation sentinel");
+                return 1;
+            }
             group_supervisor = fork();
             if (group_supervisor < 0) {
                 perror("fork group supervisor");
@@ -865,9 +870,10 @@ int main(int argc, char **argv)
             }
             if (waitpid(group_supervisor, &group_status, 0) < 0 ||
                 !WIFEXITED(group_status) || WEXITSTATUS(group_status) != 0) {
-                fprintf(stderr, "group-reset supervisor test failed\n");
+                fprintf(stderr, "credential-isolation supervisor test failed\n");
                 return 1;
             }
+            (void)unsetenv("MICROX_TEST_SECRET");
             fd = open(marker, O_RDONLY);
             if (fd < 0 || read(fd, group_count, sizeof(group_count) - 1) <= 0) {
                 if (fd >= 0)
@@ -877,8 +883,8 @@ int main(int argc, char **argv)
             }
             close(fd);
             (void)unlink(marker);
-            if (strcmp(group_count, "0") != 0) {
-                fprintf(stderr, "service inherited supplementary groups: %s",
+            if (strcmp(group_count, "0:clean") != 0) {
+                fprintf(stderr, "service inherited credentials or environment: %s",
                     group_count);
                 return 1;
             }
