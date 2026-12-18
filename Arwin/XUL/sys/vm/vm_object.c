@@ -1892,8 +1892,7 @@ vm_object_collapse(vm_object_t object)
 		backing_object = vm_object_backing_collapse_wait(object);
 		if (backing_object == NULL)
 			return;
-		if (backing_object->backing_object != NULL &&
-		    object->backing_object_offset >
+		if (object->backing_object_offset >
 		    (vm_ooffset_t)-1 - backing_object->backing_object_offset) {
 			VM_OBJECT_WUNLOCK(backing_object);
 			return;
