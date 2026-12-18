@@ -9,8 +9,9 @@ separate from PID 1 and the inherited FreeBSD startup implementation.
    transitions and invokes the existing `/etc/rc` startup sequence.
 2. The rc ordering system starts `launchp` after the `LOGIN` dependency.
 3. The rc service validates the configured account and absolute executable.
-4. The launcher replaces itself with the configured interface process. The
-   service runs it as an unprivileged account and tracks it with a pidfile.
+4. The service uses FreeBSD `daemon(8)` to drop privileges, track the supervisor
+   with a pidfile, and restart a failed interface up to ten times with a delay.
+5. The launcher replaces itself with the configured interface process.
 
 ## Configuration
 
@@ -36,6 +37,8 @@ assumptions. They are not interface-specific components.
 
 This service starts an installed interface executable; it does not provide a
 window server, compositor, desktop shell, display driver, or login manager.
+Run the portable command-contract check with `sh tests/launchp_test.sh` from
+this directory.
 Those components must be implemented and installed separately before a
 graphical session can be launched.
 
