@@ -879,7 +879,7 @@ test_supervisor_unblocks_shutdown(const char *self)
 {
     char executable[PATH_MAX], marker[128], socket_path[128];
     char pid_text[32] = {0};
-    char *child_argv[3];
+    char *child_argv[4];
     struct microx_service_spec spec;
     pid_t supervisor, service_pid;
     int fd, status;
@@ -898,6 +898,7 @@ test_supervisor_unblocks_shutdown(const char *self)
     child_argv[0] = executable;
     child_argv[1] = "--wait-for-signal";
     child_argv[2] = marker;
+    child_argv[3] = NULL;
     memset(&spec, 0, sizeof(spec));
     spec.name = "supervisor-signal-mask";
     spec.socket_path = socket_path;
