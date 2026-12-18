@@ -352,16 +352,29 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 	return (ENXIO);
 }
 
-void
+int
 IOWifi7090Detach(struct IOWifi7090Instance *instance)
 {
+	int error;
+
 	if (instance == NULL)
-		return;
-	if (instance->started && instance->backend->stop != NULL)
-		(void)instance->backend->stop(instance, instance->backend_context);
+		return (0);
+
+	/*
+	 * Never free backend state while the device may still be running.
+	 * Keep the instance and backend reference alive so the frontend can
+	 * retry detach after a transient hardware-stop failure.
+	 */
+	if (instance->started) {
+		error = IOWifi7090Stop(instance);
+		if (error != 0)
+			return (error);
+	}
+
 	instance->backend->detach(instance, instance->backend_context);
 	iowifi7090_backend_release(instance->slot);
 	free(instance, M_IOWIFI7090);
+	return (0);
 }
 
 int
