@@ -1429,8 +1429,12 @@ vmem_destroy(vmem_t *vm)
 vmem_size_t
 vmem_roundup_size(vmem_t *vm, vmem_size_t size)
 {
+	vmem_size_t mask;
 
-	return (size + vm->vm_quantum_mask) & ~vm->vm_quantum_mask;
+	mask = vm->vm_quantum_mask;
+	if (size > (vmem_size_t)-1 - mask)
+		return (0);
+	return ((size + mask) & ~mask);
 }
 
 /*
@@ -1484,6 +1488,10 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 
 	flags &= VMEM_FLAGS;
 	strat = flags & VMEM_FITMASK;
+	if (size0 == 0 || size == 0) {
+		*addrp = 0;
+		return (EINVAL);
+	}
 	MPASS(size0 > 0);
 	MPASS(size > 0);
 	MPASS(strat == M_BESTFIT || strat == M_FIRSTFIT || strat == M_NEXTFIT);
