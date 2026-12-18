@@ -1446,6 +1446,10 @@ vmem_alloc(vmem_t *vm, vmem_size_t size, int flags, vmem_addr_t *addrp)
 	const int strat __unused = flags & VMEM_FITMASK;
 
 	flags &= VMEM_FLAGS;
+	if (size == 0) {
+		*addrp = 0;
+		return (EINVAL);
+	}
 	MPASS(size > 0);
 	MPASS(strat == M_BESTFIT || strat == M_FIRSTFIT || strat == M_NEXTFIT);
 	if ((flags & M_NOWAIT) == 0)
@@ -1518,7 +1522,7 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 	 * Next-fit allocations don't use the freelists.
 	 */
 	if (strat == M_NEXTFIT)
-		return (vmem_xalloc_nextfit(vm, size0, align, phase, nocross,
+		return (vmem_xalloc_nextfit(vm, size, align, phase, nocross,
 		    flags, addrp));
 
 	end = &vm->vm_freelist[VMEM_MAXORDER];
