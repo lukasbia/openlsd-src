@@ -156,11 +156,16 @@ kva_alloc(vm_size_t size)
 {
 	vmem_addr_t addr;
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
+
 	TSENTER();
 	size = round_page(size);
 	if (vmem_xalloc(kernel_arena, size, 0, 0, 0, VMEM_ADDR_MIN,
-	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr))
+	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr)) {
+		TSEXIT();
 		return (0);
+	}
 	TSEXIT();
 
 	return ((void *)addr);
@@ -177,11 +182,16 @@ kva_alloc_aligned(vm_size_t size, vm_size_t align)
 {
 	vmem_addr_t addr;
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
+
 	TSENTER();
 	size = round_page(size);
 	if (vmem_xalloc(kernel_arena, size, align, 0, 0, VMEM_ADDR_MIN,
-	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr))
+	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr)) {
+		TSEXIT();
 		return (0);
+	}
 	TSEXIT();
 
 	return ((void *)addr);
@@ -200,6 +210,8 @@ void
 kva_free(void *addr, vm_size_t size)
 {
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return;
 	size = round_page(size);
 	vmem_xfree(kernel_arena, (uintptr_t)addr, size);
 }
@@ -330,6 +342,9 @@ kmem_alloc_attr_domainset(struct domainset *ds, vm_size_t size, int flags,
 
 	start_segind = -1;
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
+
 	if (vm_domainset_iter_policy_init(&di, ds, &domain, &flags) != 0)
 		return (NULL);
 
@@ -432,6 +447,9 @@ kmem_alloc_contig_domainset(struct domainset *ds, vm_size_t size, int flags,
 
 	start_segind = -1;
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
+
 	if (vm_domainset_iter_policy_init(&di, ds, &domain, &flags))
 		return (NULL);
 
@@ -470,6 +488,8 @@ kmem_subinit(vm_map_t map, vm_map_t parent, vm_offset_t *min, vm_offset_t *max,
 {
 	int ret;
 
+	if (size > (vm_size_t)-1 - PAGE_MASK)
+		panic("kmem_subinit: size overflow");
 	size = round_page(size);
 
 	*min = vm_map_min(parent);
@@ -533,6 +553,9 @@ kmem_malloc_domainset(struct domainset *ds, vm_size_t size, int flags)
 	struct vm_domainset_iter di;
 	void *addr;
 	int domain;
+
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
 
 	if (vm_domainset_iter_policy_init(&di, ds, &domain, &flags) != 0)
 		return (NULL);
@@ -755,6 +778,16 @@ kmap_alloc_wait(vm_map_t map, vm_size_t size, vm_size_t guard_size)
 	KASSERT(size % PAGE_SIZE == 0 && guard_size % PAGE_SIZE == 0,
 	    ("%s: size %zu guard_size %zu", __func__, size, guard_size));
 
+	/*
+	 * Validate sizes in non-INVARIANTS kernels too.  Without this check,
+	 * guard_size * 2 or the following addition could wrap and reserve
+	 * less address space than the mapping requires.
+	 */
+	if (size == 0 || (size & PAGE_MASK) != 0 ||
+	    (guard_size & PAGE_MASK) != 0 ||
+	    guard_size > ((vm_size_t)-1 - size) / 2)
+		return (NULL);
+
 	if (!swap_reserve(size))
 		return (NULL);
 
@@ -765,15 +798,15 @@ kmap_alloc_wait(vm_map_t map, vm_size_t size, vm_size_t guard_size)
 		 * to lock out sleepers/wakers.
 		 */
 		vm_map_lock(map);
-		addr = vm_map_findspace(map, vm_map_min(map), total_size);
-		if (addr + total_size <= vm_map_max(map))
-			break;
-		/* no space now; see if we can ever get space */
-		if (vm_map_max(map) - vm_map_min(map) < total_size) {
+		if (total_size > vm_map_max(map) - vm_map_min(map)) {
 			vm_map_unlock(map);
 			swap_release(size);
-			return (0);
+			return (NULL);
 		}
+		addr = vm_map_findspace(map, vm_map_min(map), total_size);
+		if (addr <= vm_map_max(map) - total_size)
+			break;
+		/* No space is available now; wait for a free. */
 		vm_map_modflags(map, MAP_NEEDS_WAKEUP, 0);
 		vm_map_unlock_and_wait(map, 0);
 	}

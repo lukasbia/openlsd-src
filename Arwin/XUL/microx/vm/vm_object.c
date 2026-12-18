@@ -1063,7 +1063,13 @@ vm_object_page_clean(vm_object_t object, vm_ooffset_t start, vm_ooffset_t end,
 	pagerflags |= (flags & OBJPC_INVAL) != 0 ? VM_PAGER_PUT_INVAL : 0;
 
 	tstart = OFF_TO_IDX(start);
-	tend = (end == 0) ? object->size : OFF_TO_IDX(end + PAGE_MASK);
+	if (end == 0) {
+		tend = object->size;
+	} else {
+		tend = OFF_TO_IDX(end);
+		if ((end & PAGE_MASK) != 0)
+			tend++;
+	}
 	allclean = tstart == 0 && tend >= object->size;
 	res = TRUE;
 	vm_page_iter_init(&pages, object);
@@ -1159,24 +1165,49 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
     boolean_t syncio, boolean_t invalidate)
 {
 	vm_object_t backing_object;
+	vm_ooffset_t end_offset;
+	vm_pindex_t end_idx, offset_idx;
 	struct vnode *vp;
 	struct mount *mp;
 	int error, flags, fsync_after;
 	boolean_t res;
 
-	if (object == NULL)
+	if (object == NULL || size == 0)
 		return (TRUE);
+	if (offset > (vm_ooffset_t)-1 - size)
+		return (FALSE);
 	res = TRUE;
 	error = 0;
 	VM_OBJECT_WLOCK(object);
 	while ((backing_object = object->backing_object) != NULL) {
 		VM_OBJECT_WLOCK(backing_object);
+		if (offset > (vm_ooffset_t)-1 -
+		    object->backing_object_offset) {
+			VM_OBJECT_WUNLOCK(backing_object);
+			VM_OBJECT_WUNLOCK(object);
+			return (FALSE);
+		}
 		offset += object->backing_object_offset;
 		VM_OBJECT_WUNLOCK(object);
 		object = backing_object;
-		if (object->size < OFF_TO_IDX(offset + size))
-			size = IDX_TO_OFF(object->size) - offset;
+		if (offset > (vm_ooffset_t)-1 - size) {
+			VM_OBJECT_WUNLOCK(object);
+			return (FALSE);
+		}
+		offset_idx = OFF_TO_IDX(offset);
+		if (offset_idx >= object->size) {
+			VM_OBJECT_WUNLOCK(object);
+			return (TRUE);
+		}
+		if (size > IDX_TO_OFF(object->size - offset_idx) -
+		    (offset & PAGE_MASK))
+			size = IDX_TO_OFF(object->size - offset_idx) -
+			    (offset & PAGE_MASK);
 	}
+	end_offset = offset + size;
+	end_idx = atop(end_offset);
+	if ((end_offset & PAGE_MASK) != 0)
+		end_idx++;
 	/*
 	 * Flush pages if writing is allowed, invalidate them
 	 * if invalidation requested.  Pages undergoing I/O
@@ -1211,8 +1242,7 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
 			fsync_after = FALSE;
 		}
 		VM_OBJECT_WLOCK(object);
-		res = vm_object_page_clean(object, offset, offset + size,
-		    flags);
+		res = vm_object_page_clean(object, offset, end_offset, flags);
 		VM_OBJECT_WUNLOCK(object);
 		if (fsync_after) {
 			for (;;) {
@@ -1251,7 +1281,7 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
 		else
 			flags = OBJPR_CLEANONLY;
 		vm_object_page_remove(object, OFF_TO_IDX(offset),
-		    OFF_TO_IDX(offset + size + PAGE_MASK), flags);
+		    end_idx, flags);
 	}
 	VM_OBJECT_WUNLOCK(object);
 	return (res);
@@ -1360,9 +1390,17 @@ relookup:
 				backing_object = tobject->backing_object;
 				if (backing_object == NULL)
 					goto next_pindex;
+				{
+					vm_pindex_t backing_offset;
+
+					backing_offset =
+					    OFF_TO_IDX(tobject->backing_object_offset);
+					if (backing_offset >
+					    (vm_pindex_t)-1 - tpindex)
+						goto next_pindex;
+					tpindex += backing_offset;
+				}
 				VM_OBJECT_WLOCK(backing_object);
-				tpindex +=
-				    OFF_TO_IDX(tobject->backing_object_offset);
 				if (tobject != object)
 					VM_OBJECT_WUNLOCK(tobject);
 				tobject = backing_object;
@@ -1521,10 +1559,15 @@ vm_object_split(vm_map_entry_t entry)
 		return;
 	if (orig_object->ref_count <= 1)
 		return;
-	VM_OBJECT_WUNLOCK(orig_object);
 
 	offidxstart = OFF_TO_IDX(entry->offset);
 	size = atop(entry->end - entry->start);
+	if (size > (vm_pindex_t)-1 - offidxstart ||
+	    (orig_object->backing_object != NULL &&
+	    orig_object->backing_object_offset >
+	    (vm_ooffset_t)-1 - entry->offset))
+		return;
+	VM_OBJECT_WUNLOCK(orig_object);
 	if (orig_object->cred != NULL) {
 		/*
 		 * vm_object_split() is currently called from
@@ -1849,6 +1892,11 @@ vm_object_collapse(vm_object_t object)
 		backing_object = vm_object_backing_collapse_wait(object);
 		if (backing_object == NULL)
 			return;
+		if (object->backing_object_offset >
+		    (vm_ooffset_t)-1 - backing_object->backing_object_offset) {
+			VM_OBJECT_WUNLOCK(backing_object);
+			return;
+		}
 
 		KASSERT(object->ref_count > 0 &&
 		    object->ref_count > atomic_load_int(&object->shadow_count),
@@ -2201,7 +2249,13 @@ vm_object_coalesce(vm_object_t prev_object, vm_ooffset_t prev_offset,
 
 	prev_size >>= PAGE_SHIFT;
 	next_size >>= PAGE_SHIFT;
-	next_pindex = OFF_TO_IDX(prev_offset) + prev_size;
+	next_pindex = OFF_TO_IDX(prev_offset);
+	if (prev_size > (vm_pindex_t)-1 - next_pindex ||
+	    next_size > (vm_pindex_t)-1 - (next_pindex + prev_size)) {
+		VM_OBJECT_WUNLOCK(prev_object);
+		return (FALSE);
+	}
+	next_pindex += prev_size;
 
 	if (prev_object->ref_count > 1 &&
 	    prev_object->size != next_pindex &&
@@ -2387,6 +2441,8 @@ vm_object_unwire(vm_object_t object, vm_ooffset_t offset, vm_size_t length,
 	if ((object->flags & OBJ_FICTITIOUS) != 0)
 		return;
 	pindex = OFF_TO_IDX(offset);
+	if (atop(length) > (vm_pindex_t)-1 - pindex)
+		return;
 	end_pindex = pindex + atop(length);
 	vm_page_iter_init(&pages, object);
 again:
@@ -2404,8 +2460,13 @@ again:
 			tpindex = pindex;
 			depth = 0;
 			do {
-				tpindex +=
+				vm_pindex_t backing_offset;
+
+				backing_offset =
 				    OFF_TO_IDX(tobject->backing_object_offset);
+				if (backing_offset > (vm_pindex_t)-1 - tpindex)
+					goto next_page;
+				tpindex += backing_offset;
 				tobject = tobject->backing_object;
 				KASSERT(tobject != NULL,
 				    ("vm_object_unwire: missing page"));

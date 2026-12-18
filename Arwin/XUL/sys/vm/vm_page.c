@@ -2311,6 +2311,8 @@ vm_page_find_contig_domain(int domain, int req, u_long npages, vm_paddr_t low,
 	struct vm_domain *vmd;
 	vm_page_t m_ret;
 
+	if (npages == 0 || npages > vm_page_count)
+		return (NULL);
 	/*
 	 * Can we allocate the pages without the number of free pages falling
 	 * below the lower bound for the allocation class?
@@ -2351,6 +2353,9 @@ vm_page_alloc_contig_domain(vm_object_t object, vm_pindex_t pindex, int domain,
 	vm_page_t m, m_ret, mpred;
 	u_int busy_lock, flags, oflags;
 
+	if (npages == 0 || npages > vm_page_count ||
+	    npages > (vm_pindex_t)-1 - pindex)
+		return (NULL);
 #define	VPAC_FLAGS	(VM_ALLOC_COMMON | VM_ALLOC_COUNT_MASK |	\
 			 VM_ALLOC_NOBUSY | VM_ALLOC_NORECLAIM |		\
 			 VM_ALLOC_SBUSY)
@@ -2677,6 +2682,8 @@ vm_page_alloc_noobj_contig_domain(int domain, int req, u_long npages,
 	vm_page_t m, m_ret;
 	u_int flags;
 
+	if (npages == 0 || npages > vm_page_count)
+		return (NULL);
 #define	VPANC_FLAGS	(VM_ALLOC_COMMON | VM_ALLOC_COUNT_MASK |	\
 			 VM_ALLOC_NORECLAIM | VM_ALLOC_WAITOK)
 	KASSERT((req & ~VPANC_FLAGS) == 0,
@@ -2832,14 +2839,16 @@ vm_page_scan_contig(u_long npages, vm_page_t m_start, vm_page_t m_end,
 #if VM_NRESERVLEVEL > 0
 	int level;
 #endif
-	int m_inc, order, run_ext, run_len;
+	u_long m_inc, run_ext, run_len;
+	int order;
 
 	KASSERT(npages > 0, ("npages is 0"));
 	KASSERT(powerof2(alignment), ("alignment is not a power of 2"));
 	KASSERT(powerof2(boundary), ("boundary is not a power of 2"));
 	m_run = NULL;
 	run_len = 0;
-	for (m = m_start; m < m_end && run_len < npages; m += m_inc) {
+	for (m = m_start; m < m_end && run_len < npages;
+	    m += MIN(m_inc, (u_long)(m_end - m))) {
 		KASSERT((m->flags & PG_MARKER) == 0,
 		    ("page %p is PG_MARKER", m));
 		KASSERT((m->flags & PG_FICTITIOUS) == 0 || m->ref_count >= 1,
@@ -2854,7 +2863,7 @@ vm_page_scan_contig(u_long npages, vm_page_t m_start, vm_page_t m_end,
 		 */
 		if (run_len == 0) {
 			KASSERT(m_run == NULL, ("m_run != NULL"));
-			if (m + npages > m_end)
+			if ((u_long)(m_end - m) < npages)
 				break;
 			pa = VM_PAGE_TO_PHYS(m);
 			if (!vm_addr_align_ok(pa, alignment)) {
@@ -2941,8 +2950,8 @@ retry:
 			 * contiguous free pages.  Add these pages to the end
 			 * of the current run, and jump ahead.
 			 */
-			run_ext = 1 << order;
-			m_inc = 1 << order;
+			run_ext = 1ul << order;
+			m_inc = 1ul << order;
 		} else {
 			/*
 			 * Skip the page for one of the following reasons: (1)
@@ -2966,7 +2975,10 @@ retry:
 		if (run_ext > 0) {
 			if (run_len == 0)
 				m_run = m;
-			run_len += run_ext;
+			if (run_ext > npages - run_len)
+				run_len = npages;
+			else
+				run_len += run_ext;
 		} else {
 			if (run_len > 0) {
 				m_run = NULL;
@@ -3231,11 +3243,21 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	int segind, start_segind;
 	int ret;
 
+	if (npages == 0 || desired_runs <= 0 ||
+	    !powerof2(alignment) || !powerof2(boundary) ||
+	    desired_runs > INT_MAX - NRUNS)
+		return (EINVAL);
+	if (npages > vm_page_count)
+		return (ERANGE);
 	KASSERT(npages > 0, ("npages is 0"));
 	KASSERT(powerof2(alignment), ("alignment is not a power of 2"));
 	KASSERT(powerof2(boundary), ("boundary is not a power of 2"));
 
 	ret = ENOMEM;
+
+	if ((u_long)(NRUNS + desired_runs) >
+	    (u_long)-1 / sizeof(*m_runs))
+		return (EINVAL);
 
 	/*
 	 * If the caller wants to reclaim multiple runs, try to allocate
@@ -3254,7 +3276,11 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	} else {
 		nruns = NRUNS + desired_runs - 1;
 	}
-	min_reclaim = MAX(desired_runs * npages, MIN_RECLAIM);
+	if ((u_long)desired_runs > (u_long)INT_MAX / npages)
+		min_reclaim = INT_MAX;
+	else
+		min_reclaim = MAX((int)((u_long)desired_runs * npages),
+		    MIN_RECLAIM);
 
 	/*
 	 * The caller will attempt an allocation after some runs have been
@@ -3264,7 +3290,15 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	 * suitably aligned.
 	 */
 	minalign = 1ul << imin(flsl(npages - 1), VM_NFREEORDER - 1);
+	if (npages > (u_long)-1 - (minalign - 1)) {
+		ret = ERANGE;
+		goto done;
+	}
 	npages = roundup2(npages, minalign);
+	if (npages > vm_page_count) {
+		ret = ERANGE;
+		goto done;
+	}
 	if (alignment < ptoa(minalign))
 		alignment = ptoa(minalign);
 
@@ -5066,6 +5100,8 @@ retrylookup:
 		after = MIN(after, VM_INITIAL_PAGEIN);
 		after = MIN(after, allocflags >> VM_ALLOC_COUNT_SHIFT);
 		after = MAX(after, 1);
+		if ((vm_pindex_t)after > (vm_pindex_t)-1 - pindex)
+			after = (int)((vm_pindex_t)-1 - pindex);
 		ma[0] = m;
 		pctrie_iter_reset(pages);
 		for (i = 1; i < after; i++) {
@@ -5294,6 +5330,12 @@ vm_page_grab_pages(vm_object_t object, vm_pindex_t pindex, int allocflags,
 	    ("vm_page_grap_pages: VM_ALLOC_COUNT() is not allowed"));
 	KASSERT(count > 0,
 	    ("vm_page_grab_pages: invalid page count %d", count));
+	if (count <= 0)
+		return (0);
+	if ((vm_pindex_t)count > (vm_pindex_t)-1 - pindex)
+		count = (int)((vm_pindex_t)-1 - pindex);
+	if (count == 0)
+		return (0);
 	vm_page_grab_check(allocflags);
 
 	pflags = vm_page_grab_pflags(allocflags);
@@ -5355,6 +5397,12 @@ vm_page_grab_pages_unlocked(vm_object_t object, vm_pindex_t pindex,
 
 	KASSERT(count > 0,
 	    ("vm_page_grab_pages_unlocked: invalid page count %d", count));
+	if (count <= 0)
+		return (0);
+	if ((vm_pindex_t)count > (vm_pindex_t)-1 - pindex)
+		count = (int)((vm_pindex_t)-1 - pindex);
+	if (count == 0)
+		return (0);
 	vm_page_grab_check(allocflags);
 
 	/*
