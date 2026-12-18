@@ -27,7 +27,7 @@ static int
 valid_id(const char *id)
 {
     size_t i, n;
-    if (id == NULL || (n = strlen(id)) == 0 || n >= LAUNCHP_APP_ID_MAX)
+    if (id == NULL || (n = strlen(id)) == 0 || n >= LAUNCHP_LAUNCHP_APP_ID_MAX)
         return 0;
     for (i = 0; i < n; i++) {
         unsigned char c = (unsigned char)id[i];
@@ -181,7 +181,7 @@ fail:
 static int
 launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
 {
-    char bundle_name[APP_ID_MAX + 5], executable[PATH_MAX];
+    char bundle_name[LAUNCHP_APP_ID_MAX + 5], executable[PATH_MAX];
     char *child_argv[2];
     int apps_fd = -1, bundle_fd = -1, exec_fd = -1, saved;
     int exec_pipe[2], pipe_flags, exec_error = 0;
