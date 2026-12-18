@@ -432,6 +432,33 @@ test_reject_writable_socket_directory(void)
         errno = EPROTO;
         return -1;
     }
+    {
+        char target[] = "/tmp/microx-target-XXXXXX";
+        char alias[128];
+
+        if (mkdtemp(target) == NULL)
+            return -1;
+        (void)snprintf(alias, sizeof(alias), "%s-link-%ld",
+            target, (long)getpid());
+        if (symlink(target, alias) < 0) {
+            saved = errno;
+            (void)rmdir(target);
+            errno = saved;
+            return -1;
+        }
+        (void)snprintf(socket_path, sizeof(socket_path),
+            "%s/service.sock", alias);
+        result = microx_service_serve(socket_path, 12,
+            echo_handler, NULL);
+        saved = errno;
+        (void)unlink(alias);
+        (void)rmdir(target);
+        if (result == 0) {
+            errno = EPROTO;
+            return -1;
+        }
+        (void)saved;
+    }
     return 0;
 }
 
