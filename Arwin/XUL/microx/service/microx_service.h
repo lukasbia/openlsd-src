@@ -40,6 +40,7 @@ struct microx_message {
     int32_t status;
     uint32_t payload_size;
 };
+/* Return 0 on success; return -1 and set errno to send an IPC error. */
 typedef int (*microx_request_fn)(uint32_t endpoint, uint64_t request_id,
     const void *request, size_t request_size, void *reply,
     size_t *reply_size, void *context);
