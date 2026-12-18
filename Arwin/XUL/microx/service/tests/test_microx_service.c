@@ -237,6 +237,10 @@ test_reject_invalid_reply_status(void)
         packet[21] = 0;
         packet[22] = 0;
         packet[23] = 1;
+        packet[24] = 0;
+        packet[25] = 0;
+        packet[26] = 0;
+        packet[27] = 0;
         if (send(client, packet, sizeof(packet), 0) != (ssize_t)sizeof(packet)) {
             close(client);
             _exit(2);
