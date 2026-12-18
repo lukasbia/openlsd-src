@@ -581,6 +581,8 @@ test_reject_writable_socket_directory(void)
     result = microx_service_serve(socket_path, 10, echo_handler, NULL);
     saved = errno;
     if (result == 0 || saved != EACCES) {
+        fprintf(stderr, "service socket-parent check: result=%d errno=%d (expected EACCES)\\n",
+            result, saved);
         (void)rmdir(directory);
         errno = EPROTO;
         return -1;
@@ -598,6 +600,8 @@ test_reject_writable_socket_directory(void)
     }
     (void)rmdir(directory);
     if (result == 0 || saved != EACCES) {
+        fprintf(stderr, "supervisor socket-parent check: result=%d errno=%d (expected EACCES)\\n",
+            result, saved);
         errno = EPROTO;
         return -1;
     }
