@@ -2131,6 +2131,8 @@ vm_map_find_locked(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 	int gap, pidx, rv, try;
 	bool cluster, en_aslr, update_anon;
 
+	if (length == 0)
+		return (KERN_INVALID_ADDRESS);
 	KASSERT((cow & MAP_STACK_AREA) == 0 || object == NULL,
 	    ("non-NULL backing object for stack"));
 	MPASS((cow & MAP_REMAP) == 0 || (find_space == VMFS_NO_SPACE &&
