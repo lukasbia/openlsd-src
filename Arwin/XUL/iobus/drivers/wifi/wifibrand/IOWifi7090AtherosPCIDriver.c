@@ -52,13 +52,12 @@ iowifi7090_atheros_pci_attach(struct IOWifi7090Instance *instance,
 	return (error);
 }
 
-static void
+static int
 iowifi7090_atheros_pci_detach(struct IOWifi7090Instance *instance,
     void *context)
 {
 	(void)instance;
-	if (context != NULL)
-		(void)ath_pci_iowifi_detach((device_t)context);
+	return (context == NULL ? 0 : ath_pci_iowifi_detach((device_t)context));
 }
 
 static int
