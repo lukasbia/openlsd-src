@@ -30,6 +30,15 @@ if ./microx_supervisord -c "$config"; then
     exit 1
 fi
 
+# Configuration paths must not follow symlinks.
+printf '%s\n' 'target 46 /tmp/microx-target.sock - - /bin/true' > "$config"
+chmod 600 "$config"
+ln -s "$config" "$tmpdir/config-link"
+if ./microx_supervisord -c "$tmpdir/config-link"; then
+    echo "supervisor followed a symlinked configuration path" >&2
+    exit 1
+fi
+
 # A configuration file writable by group/other must not be trusted.
 chmod 666 "$config"
 if ./microx_supervisord -c "$config"; then
