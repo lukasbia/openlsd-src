@@ -26,11 +26,11 @@ arguments; there is no shell invocation.
 
 Start one daemon inside each logged-in user's session:
 
-    launchp -s "$XDG_RUNTIME_DIR/launchp.sock" -d /Applications
+    /usr/sbin/launchp -s "$XDG_RUNTIME_DIR/launchp.sock" -d /Applications
 
 The desktop icon handler invokes:
 
-    launchpctl open Notes
+    /usr/bin/launchpctl open Notes
 
 Desktop-shell implementations can also send a MicroX request directly using
 launchp_protocol.h and microx_call(), with LAUNCHP_ENDPOINT and the per-user
@@ -42,5 +42,8 @@ The socket is per-user and MicroX authenticates peer credentials. The daemon
 reaps exited application processes without leaving SIGCHLD ignored in launched
 applications, so applications retain normal child-process wait semantics.
 
-Build in the FreeBSD/OpenLSD source environment from Arwin/XUL/launchp.
-This is an OpenLSD addition, not a replacement for BSD init/rc.
+The full XUL userland build installs the daemon as /usr/sbin/launchp and the
+client as /usr/bin/launchpctl. The standalone Makefile under this directory
+installs them under /usr/local/sbin and /usr/local/bin. Build standalone with
+`make -C Arwin/XUL/launchp`; run `make -C Arwin/XUL/launchp test` for the
+integration test. This is an OpenLSD addition, not a replacement for BSD init/rc.
