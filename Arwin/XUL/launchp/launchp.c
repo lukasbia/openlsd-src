@@ -5,6 +5,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
+#include "launchp_protocol.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -19,19 +20,14 @@
 #include <unistd.h>
 extern char **environ;
 
-#define LAUNCHP_ENDPOINT 0x4c505031u
-#define APP_ID_MAX 96
 #define MANIFEST_MAX 4096
-#define DEFAULT_APPS "/Applications"
-
-struct launchp_request { char app_id[APP_ID_MAX]; };
-struct launchp_reply { int32_t pid; };
+#define DEFAULT_APPS "/Applications";
 
 static int
 valid_id(const char *id)
 {
     size_t i, n;
-    if (id == NULL || (n = strlen(id)) == 0 || n >= APP_ID_MAX)
+    if (id == NULL || (n = strlen(id)) == 0 || n >= LAUNCHP_APP_ID_MAX)
         return 0;
     for (i = 0; i < n; i++) {
         unsigned char c = (unsigned char)id[i];
