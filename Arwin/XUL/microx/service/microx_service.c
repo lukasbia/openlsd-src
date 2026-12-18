@@ -1035,7 +1035,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
         }
     }
-    for (i = 0; i < count && !failed; i++) {
+    for (i = 0; i < count && !failed && !supervisor_stop; i++) {
         if (start_child(&specs[i], &states[i]) < 0) {
             failure_errno = errno;
             syslog(LOG_ERR, "MicroX service %s could not start: %s",
