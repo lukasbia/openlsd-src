@@ -14,6 +14,7 @@ Arwin/
 
 - [Arwin source collection](Arwin/README.md)
 - [XUL kernel/source tree](Arwin/XUL/README.md)
+- [launchp application launcher](Arwin/XUL/launchp/README.md)
 - [BSD user-space collection](Arwin/bsd/README.md)
 - [Lora kernel-services grouping](Arwin/XUL/Lora/README.md)
 - [IDS Kit device infrastructure](Arwin/XUL/idskit/README.md)

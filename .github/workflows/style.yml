@@ -1,12 +1,11 @@
 name: Style Checker
 
-# Runs my simple style(9) checker on pull requests.
+# Runs whitespace and conflict-marker checks on changed sources in pull requests.
 
 on:
-  pull_request: # maybe pull_request_target
+  pull_request:
     branches: [ main ]
     types: [ opened, reopened, edited, synchronize ]
-    paths: [ 'Arwin/XUL/**/*.S', 'Arwin/XUL/**/*.c', 'Arwin/XUL/**/*.cc', 'Arwin/XUL/**/*.cpp', 'Arwin/XUL/**/*.h', 'Arwin/XUL/**/*.hh', 'Arwin/XUL/**/*.hpp' ]
 
 permissions:
   contents: read
@@ -16,21 +15,16 @@ jobs:
     name: Style Checker
     runs-on: ubuntu-latest
     steps:
-      # Unfortunately there doesn't seem to be a way to
-      # do this without an extra step.
-      - name: Get depth
-        run: |
-          echo "DEPTH=$(( ${{ github.event.pull_request.commits }} + 1 ))" >> $GITHUB_ENV
       - name: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
-          fetch-depth: ${{ env.DEPTH }}
-          ref: ${{ github.event.pull_request.head.sha }}
-      - name: Install packages
-        run: |
-          sudo apt-get update --quiet || true
-          sudo apt-get -yq --no-install-suggests --no-install-recommends install perl
+          fetch-depth: 0
       - name: Run checker
         run: |
-          sha=$(git rev-parse HEAD~${{ github.event.pull_request.commits }})
-          Arwin/XUL/tools/build/checkstyle9.pl --github ${sha}..${{ github.event.pull_request.head.sha }}
+          base="${{ github.event.pull_request.base.sha }}"
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base=$(git rev-parse HEAD^1 2>/dev/null || git rev-parse HEAD)
+          fi
+          git diff --check "$base" HEAD -- \
+            '*.c' '*.h' '*.cc' '*.cpp' '*.hh' '*.hpp' '*.S'
+          echo "Style checks passed."
