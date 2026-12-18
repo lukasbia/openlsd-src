@@ -158,7 +158,9 @@ launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
     apps_fd = open(apps_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (apps_fd < 0)
         return -1;
-    if (fstat(apps_fd, &st) < 0 || !S_ISDIR(st.st_mode) ||
+    if (fstat(apps_fd, &st) < 0)
+        goto fail;
+    if (!S_ISDIR(st.st_mode) ||
         (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
         errno = EPERM;
         goto fail;
@@ -168,7 +170,9 @@ launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (bundle_fd < 0)
         goto fail;
-    if (fstat(bundle_fd, &st) < 0 || !S_ISDIR(st.st_mode) ||
+    if (fstat(bundle_fd, &st) < 0)
+        goto fail;
+    if (!S_ISDIR(st.st_mode) ||
         (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
         errno = EPERM;
         goto fail;
