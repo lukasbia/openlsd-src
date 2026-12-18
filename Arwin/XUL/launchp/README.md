@@ -39,8 +39,8 @@ launchp.sock path. The request contains only an application ID; executable
 paths and arbitrary command arguments are never accepted.
 
 The daemon runs applications as its own user and refuses to start with an
-effective UID of root. The socket is per-user and MicroX authenticates peer credentials. The daemon
-reaps exited application processes without leaving SIGCHLD ignored in launched
+effective UID of root. The socket is per-user and MicroX authenticates peer
+credentials. The daemon reaps exited application processes without leaving SIGCHLD ignored in launched
 applications, so applications retain normal child-process wait semantics.
 
 The full XUL userland build installs the daemon as /usr/sbin/launchp and the
