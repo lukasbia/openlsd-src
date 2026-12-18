@@ -177,14 +177,15 @@ untouched. A nonzero
 restart limit bounds the number of restarts for that service; a service
 that cannot be started or exhausts its limit is logged to syslog and disabled
 without stopping unrelated services. The supervisor uses a close-on-exec error
-pipe to distinguish a successful `execv()` from a child setup or executable
+pipe to distinguish a successful `execve()` from a child setup or executable
 failure, so missing or non-executable service binaries are rejected at startup
 instead of being treated as healthy launches. The supervisor exits with an
 error only after every configured service has become disabled. Zero means
 unlimited restarts.
 The command-line runner defaults to ten restarts. A service may be launched
-under a dedicated UID/GID; the supervisor clears the inherited environment and
-supplementary groups before setgid/setuid and exec. The configuration format
+under a dedicated UID/GID; the child clears supplementary groups before applying
+the target GID/UID, then calls `execve()` with an explicit empty environment.
+No supervisor environment variables are inherited by the service. The configuration format
 has no environment-variable pass-through, so services should use absolute
 executable paths and explicit arguments. The IPC server authenticates local peers and accepts only clients with the
 same effective UID as the service. This is a same-UID boundary, not a
