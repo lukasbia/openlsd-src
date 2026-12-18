@@ -289,12 +289,24 @@ recv_packet(int fd, uint16_t expected_type, uint32_t endpoint, uint64_t id,
     void *payload, size_t *payload_size, int timeout_ms, int32_t *status)
 {
     unsigned char *packet;
+    struct iovec iov;
+    struct msghdr msg;
     ssize_t n;
     uint32_t size;
     if (wait_fd(fd, POLLIN, timeout_ms) < 0) return -1;
     packet = malloc(MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD);
     if (packet == NULL) return -1;
-    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR && !supervisor_stop && !service_stop);
+    memset(&msg, 0, sizeof(msg));
+    iov.iov_base = packet;
+    iov.iov_len = MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD;
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    do { msg.msg_flags = 0; n = recvmsg(fd, &msg, 0); } while (n < 0 && errno == EINTR && !supervisor_stop && !service_stop);
+    if (n >= 0 && (msg.msg_flags & MSG_TRUNC) != 0) {
+        free(packet);
+        errno = EMSGSIZE;
+        return -1;
+    }
     if (n < 0) { free(packet); return -1; }
     if ((size_t)n < MX_WIRE_HEADER || get32(packet) != MX_MAGIC ||
         get16(packet+4) != MICROX_IPC_VERSION ||
@@ -348,6 +360,8 @@ static int
 handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *context)
 {
     unsigned char *packet, *reply;
+    struct iovec iov;
+    struct msghdr msg;
     ssize_t n;
     uint32_t size;
     uint16_t type;
@@ -360,8 +374,14 @@ handle_client(int fd, uint32_t endpoint, microx_request_fn handler, void *contex
     if (!packet || !reply) { free(packet); free(reply); return -1; }
     if (peer_is_service_user(fd) < 0) { free(packet); free(reply); return -1; }
     if (wait_fd(fd, POLLIN, 5000) < 0) { free(packet); free(reply); return -1; }
-    do { n = recv(fd, packet, MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD, 0); } while (n < 0 && errno == EINTR && !supervisor_stop && !service_stop);
+    memset(&msg, 0, sizeof(msg));
+    iov.iov_base = packet;
+    iov.iov_len = MX_WIRE_HEADER + MICROX_IPC_MAX_PAYLOAD;
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    do { msg.msg_flags = 0; n = recvmsg(fd, &msg, 0); } while (n < 0 && errno == EINTR && !supervisor_stop && !service_stop);
     if (n <= 0) { free(packet); free(reply); return n == 0 ? 0 : -1; }
+    if ((msg.msg_flags & MSG_TRUNC) != 0) { errno = EMSGSIZE; goto fail; }
     if ((size_t)n < MX_WIRE_HEADER || get32(packet) != MX_MAGIC ||
         get16(packet+4) != MICROX_IPC_VERSION || get32(packet+8) != endpoint) {
         errno = EPROTO; goto fail;
