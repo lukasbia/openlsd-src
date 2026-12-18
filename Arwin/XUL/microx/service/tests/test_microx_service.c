@@ -116,6 +116,8 @@ static int test_service_crash_isolation(const char *self)
     (void)snprintf(fault_path, sizeof(fault_path), "/tmp/microx-fault-%ld.sock", (long)getpid());
     (void)snprintf(stable_path, sizeof(stable_path), "/tmp/microx-stable-%ld.sock", (long)getpid());
     (void)snprintf(worker_path, sizeof(worker_path), "/tmp/microx-worker-%ld.stopped", (long)getpid());
+    (void)unlink(fault_path);
+    (void)unlink(stable_path);
     (void)unlink(worker_path);
     fault_argv[0]=(char *)self; fault_argv[1]="--serve-fault"; fault_argv[2]=fault_path; fault_argv[3]="8"; fault_argv[4]=NULL;
     stable_argv[0]=(char *)self; stable_argv[1]="--serve-echo"; stable_argv[2]=stable_path; stable_argv[3]="9"; stable_argv[4]=worker_path; stable_argv[5]=NULL;
