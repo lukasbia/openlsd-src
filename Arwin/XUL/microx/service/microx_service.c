@@ -670,7 +670,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     struct sigaction sa, old_int, old_term;
     size_t i;
     int status, failed = 0, failure_errno = 0;
-    struct timespec now, delay = { .tv_sec = 0, .tv_nsec = 100000000L };
+    struct timespec now, delay = { .tv_sec = 0, .tv_nsec = 10000000L };
     if (!specs || count == 0 || count > MX_MAX_SERVICES) { errno = EINVAL; return -1; }
     states = calloc(count, sizeof(*states));
     if (!states) return -1;
@@ -727,8 +727,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
         }
     }
     while (!supervisor_stop && !failed) {
-        (void)nanosleep(&delay, NULL);
-        clock_gettime(CLOCK_MONOTONIC, &now);
+        (void)clock_gettime(CLOCK_MONOTONIC, &now);
         for (i = 0; i < count; i++) {
             pid_t p;
             if (states[i].pid == 0) {
@@ -752,6 +751,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
                 add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
         }
+        if (!supervisor_stop && !failed)
+            (void)nanosleep(&delay, NULL);
     }
     for (i = 0; i < count; i++) if (states[i].pgid > 0)
         (void)kill(-states[i].pgid, SIGTERM);
