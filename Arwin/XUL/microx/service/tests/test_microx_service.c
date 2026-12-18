@@ -771,10 +771,35 @@ int main(int argc, char **argv)
     }
     if (geteuid() == 0) {
         char marker[128], socket_path[128], group_count[16] = {0};
+        char bad_parent[128], bad_socket[160];
         char *group_argv[4];
-        struct microx_service_spec group_spec;
+        struct microx_service_spec group_spec, bad_parent_spec;
         pid_t probe, group_supervisor;
         int probe_status, group_status, fd;
+
+        (void)snprintf(bad_parent, sizeof(bad_parent),
+            "/tmp/microx-root-parent-%ld", (long)getpid());
+        (void)snprintf(bad_socket, sizeof(bad_socket), "%s/service.sock",
+            bad_parent);
+        if (mkdir(bad_parent, 0700) < 0) {
+            perror("create root-owned socket parent");
+            return 1;
+        }
+        memset(&bad_parent_spec, 0, sizeof(bad_parent_spec));
+        bad_parent_spec.name = "wrong-socket-owner";
+        bad_parent_spec.socket_path = bad_socket;
+        bad_parent_spec.program = "/bin/true";
+        bad_parent_spec.endpoint = 90;
+        bad_parent_spec.drop_privileges = 1;
+        bad_parent_spec.run_uid = 1;
+        bad_parent_spec.run_gid = 1;
+        if (microx_supervisor_run(&bad_parent_spec, 1) == 0 ||
+            errno != EACCES) {
+            (void)rmdir(bad_parent);
+            fprintf(stderr, "supervisor accepted a root-owned private socket directory for a dropped service\\n");
+            return 1;
+        }
+        (void)rmdir(bad_parent);
 
         probe = fork();
         if (probe < 0) {
