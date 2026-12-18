@@ -1649,6 +1649,8 @@ out:
 void
 vmem_free(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 {
+	if (size == 0)
+		return;
 	MPASS(size > 0);
 
 #ifdef _KERNEL
