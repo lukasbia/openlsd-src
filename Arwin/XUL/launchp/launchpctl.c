@@ -3,6 +3,7 @@
  * Copyright (c) 2026 OpenLSD contributors.
  * OpenLSD modification notice: OpenLSD application launch client.
  */
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
 #include "launchp_protocol.h"
