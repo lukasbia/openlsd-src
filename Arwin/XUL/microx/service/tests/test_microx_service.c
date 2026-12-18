@@ -730,6 +730,7 @@ int main(int argc, char **argv)
             group_spec.program = argv[0];
             group_spec.argv = group_argv;
             group_spec.endpoint = 91;
+            group_spec.restart_delay_ms = 10;
             group_spec.max_restarts = 1;
             group_spec.drop_privileges = 1;
             group_spec.run_uid = 1;
