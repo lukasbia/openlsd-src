@@ -1,0 +1,26 @@
+name: launchp interface launcher
+
+on:
+  push:
+    paths:
+      - "Arwin/XUL/launchp/**"
+      - "Arwin/XUL/libexec/rc/Makefile"
+      - ".github/workflows/launchp.yml"
+  pull_request:
+    paths:
+      - "Arwin/XUL/launchp/**"
+      - "Arwin/XUL/libexec/rc/Makefile"
+      - ".github/workflows/launchp.yml"
+
+jobs:
+  shell-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell syntax
+        run: |
+          sh -n Arwin/XUL/launchp/launchp
+          sh -n Arwin/XUL/launchp/rc.d/launchp
+          sh -n Arwin/XUL/launchp/tests/launchp_test.sh
+      - name: Test launcher as an unprivileged account
+        run: sudo -u nobody sh Arwin/XUL/launchp/tests/launchp_test.sh
