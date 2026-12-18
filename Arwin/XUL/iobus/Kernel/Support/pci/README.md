@@ -32,7 +32,9 @@ that identity for unrelated services.
 
 On FreeBSD, `make iobus_pci_broker` builds the broker and
 `make iobus_pci_client` builds the diagnostic client. The protocol codec has
-portable unit tests and does not require FreeBSD headers.
+portable unit tests and does not require FreeBSD headers. The FreeBSD
+userland test target also checks that the resource client rejects invalid BAR
+ranges, alignment, widths, and write values before issuing device ioctls.
 
 ## Kernel-side BAR leases
 
