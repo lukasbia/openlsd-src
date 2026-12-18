@@ -80,7 +80,7 @@ fi
 [ ! -e "$TMP/started" ] || { echo "malformed CR manifest launched application" >&2; exit 1; }
 
 # A well-formed CRLF manifest remains supported.
-printf 'Executable=bin/smoke\\r\\n' > "$TMP/Applications/Smoke.app/launch.conf"
+printf 'Executable=bin/smoke\r\n' > "$TMP/Applications/Smoke.app/launch.conf"
 XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/null
 i=0
 while [ ! -f "$TMP/started" ]; do
