@@ -4751,7 +4751,7 @@ retry:
 		if ((stack_entry->eflags & MAP_ENTRY_GROWS_DOWN) == 0 ||
 		    stack_entry->start != gap_entry->end)
 			return (KERN_FAILURE);
-		grow_amount = round_page(stack_entry->start - addr);
+		grow_amount = stack_entry->start - addr;
 	} else {
 		return (KERN_FAILURE);
 	}
@@ -4768,6 +4768,10 @@ retry:
 			    p->p_pid, p->p_comm, td->td_tid);
 		return (KERN_NO_SPACE);
 	}
+	if (grow_amount > (vm_size_t)-1 - PAGE_MASK)
+		grow_amount = max_grow;
+	else
+		grow_amount = round_page(grow_amount);
 
 	/*
 	 * If this is the main process stack, see if we're over the stack
