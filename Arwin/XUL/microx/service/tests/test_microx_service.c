@@ -780,6 +780,180 @@ test_reject_writable_socket_directory(void)
 }
 
 static int
+wait_for_signal(const char *path)
+{
+    char pid_text[32];
+    int fd, length;
+
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0)
+        return 2;
+    length = snprintf(pid_text, sizeof(pid_text), "%ld", (long)getpid());
+    if (length <= 0 || write(fd, pid_text, (size_t)length) != length) {
+        (void)close(fd);
+        return 2;
+    }
+    (void)close(fd);
+    for (;;)
+        (void)pause();
+}
+
+static int
+wait_child_bounded(pid_t child, int *status)
+{
+    struct timespec pause_time = { .tv_sec = 0, .tv_nsec = 10000000L };
+    unsigned i;
+    pid_t result;
+
+    for (i = 0; i < 200; i++) {
+        result = waitpid(child, status, WNOHANG);
+        if (result == child)
+            return 0;
+        if (result < 0 && errno != EINTR)
+            return -1;
+        (void)nanosleep(&pause_time, NULL);
+    }
+    errno = ETIMEDOUT;
+    return -1;
+}
+
+static int
+test_service_unblocks_shutdown(void)
+{
+    char path[128];
+    struct stat st;
+    pid_t service;
+    int status;
+    unsigned i;
+    struct timespec pause_time = { .tv_sec = 0, .tv_nsec = 10000000L };
+
+    (void)snprintf(path, sizeof(path), "/tmp/microx-service-mask-%ld.sock",
+        (long)getpid());
+    (void)unlink(path);
+    service = fork();
+    if (service < 0)
+        return -1;
+    if (service == 0) {
+        sigset_t blocked;
+
+        sigemptyset(&blocked);
+        sigaddset(&blocked, SIGTERM);
+        if (sigprocmask(SIG_BLOCK, &blocked, NULL) < 0)
+            _exit(2);
+        _exit(microx_service_serve(path, 102, echo_handler, NULL) == 0 ?
+            0 : 1);
+    }
+    for (i = 0; i < 200; i++) {
+        if (lstat(path, &st) == 0 && S_ISSOCK(st.st_mode))
+            break;
+        (void)nanosleep(&pause_time, NULL);
+    }
+    if (i == 200 || kill(service, SIGTERM) < 0 ||
+        wait_child_bounded(service, &status) < 0) {
+        int saved = errno;
+
+        (void)kill(service, SIGKILL);
+        (void)waitpid(service, NULL, 0);
+        (void)unlink(path);
+        errno = saved == 0 ? ETIMEDOUT : saved;
+        return -1;
+    }
+    (void)unlink(path);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        errno = ECHILD;
+        return -1;
+    }
+    return 0;
+}
+
+static int
+test_supervisor_unblocks_shutdown(const char *self)
+{
+    char executable[PATH_MAX], marker[128], socket_path[128];
+    char pid_text[32] = {0};
+    char *child_argv[3];
+    struct microx_service_spec spec;
+    pid_t supervisor, service_pid;
+    int fd, status;
+    ssize_t length;
+    unsigned i;
+    struct timespec pause_time = { .tv_sec = 0, .tv_nsec = 10000000L };
+
+    if (realpath(self, executable) == NULL)
+        return -1;
+    (void)snprintf(marker, sizeof(marker), "/tmp/microx-supervisor-mask-%ld.txt",
+        (long)getpid());
+    (void)snprintf(socket_path, sizeof(socket_path),
+        "/tmp/microx-supervisor-mask-%ld.sock", (long)getpid());
+    (void)unlink(marker);
+    (void)unlink(socket_path);
+    child_argv[0] = executable;
+    child_argv[1] = "--wait-for-signal";
+    child_argv[2] = marker;
+    memset(&spec, 0, sizeof(spec));
+    spec.name = "supervisor-signal-mask";
+    spec.socket_path = socket_path;
+    spec.program = executable;
+    spec.argv = child_argv;
+    spec.endpoint = 103;
+
+    supervisor = fork();
+    if (supervisor < 0)
+        return -1;
+    if (supervisor == 0) {
+        sigset_t blocked;
+
+        sigemptyset(&blocked);
+        sigaddset(&blocked, SIGTERM);
+        if (sigprocmask(SIG_BLOCK, &blocked, NULL) < 0)
+            _exit(2);
+        _exit(microx_supervisor_run(&spec, 1) == 0 ? 0 : 1);
+    }
+    for (i = 0; i < 200; i++) {
+        if (access(marker, F_OK) == 0)
+            break;
+        (void)nanosleep(&pause_time, NULL);
+    }
+    if (i == 200) {
+        (void)kill(supervisor, SIGKILL);
+        (void)waitpid(supervisor, NULL, 0);
+        (void)unlink(marker);
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    fd = open(marker, O_RDONLY);
+    if (fd < 0) {
+        (void)kill(supervisor, SIGKILL);
+        (void)waitpid(supervisor, NULL, 0);
+        (void)unlink(marker);
+        return -1;
+    }
+    length = read(fd, pid_text, sizeof(pid_text) - 1);
+    (void)close(fd);
+    service_pid = length > 0 ? (pid_t)strtol(pid_text, NULL, 10) : -1;
+    if (service_pid <= 0 || kill(supervisor, SIGTERM) < 0 ||
+        wait_child_bounded(supervisor, &status) < 0) {
+        int saved = errno;
+
+        if (service_pid > 0)
+            (void)kill(-service_pid, SIGKILL);
+        (void)kill(supervisor, SIGKILL);
+        (void)waitpid(supervisor, NULL, 0);
+        (void)unlink(marker);
+        (void)unlink(socket_path);
+        errno = saved == 0 ? ETIMEDOUT : saved;
+        return -1;
+    }
+    (void)unlink(marker);
+    (void)unlink(socket_path);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        errno = ECHILD;
+        return -1;
+    }
+    return 0;
+}
+
+static int
 report_signal_mask(const char *path)
 {
     sigset_t current;
@@ -869,6 +1043,7 @@ int main(int argc, char **argv)
     size_t reply_size = sizeof(reply);
     pid_t child;
     int status;
+    if (argc == 3 && strcmp(argv[1], "--wait-for-signal") == 0) return wait_for_signal(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--report-signal-mask") == 0) return report_signal_mask(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--report-groups") == 0) return report_supplementary_groups(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--crash") == 0) return crash_once(argv[2]);
@@ -1178,6 +1353,8 @@ int main(int argc, char **argv)
         }
     }
     if (test_child_signal_mask(argv[0]) < 0) { perror("service child signal mask isolation"); return 1; }
+    if (test_service_unblocks_shutdown() < 0) { perror("service shutdown signal mask isolation"); return 1; }
+    if (test_supervisor_unblocks_shutdown(argv[0]) < 0) { perror("supervisor shutdown signal mask isolation"); return 1; }
     if (test_exec_failure_isolation(argv[0]) < 0) { perror("service exec failure isolation"); return 1; }
     if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }
     puts("microx IPC transport and supervisor crash-isolation tests passed");
