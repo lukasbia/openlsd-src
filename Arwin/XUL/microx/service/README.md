@@ -118,7 +118,8 @@ variable expansion, and whitespace inside a field are not supported. The
 parser rejects malformed records, embedded NUL bytes, duplicate service
 names/endpoints/socket paths, more than 64 services, more than 128 fields per
 record, and configuration files that are not regular files owned by the
-effective user or are writable by group/other. All service records are loaded
+effective user or are writable by group/other. Socket paths must be absolute
+and cannot contain empty, `.` or `..` path components. All service records are loaded
 and validated before the supervisor starts any child.
 
 Each service's socket parent directory must already exist and be writable by
