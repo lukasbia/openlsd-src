@@ -99,6 +99,13 @@ validate_socket_parent(const char *path)
         errno = saved;
         return -1;
     }
+    if (fstat(fd, &st) < 0)
+        goto fail;
+    if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
+        !((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)) {
+        errno = EACCES;
+        goto fail;
+    }
 
     component = strtok_r(parent, "/", &saveptr);
     while (component != NULL) {
