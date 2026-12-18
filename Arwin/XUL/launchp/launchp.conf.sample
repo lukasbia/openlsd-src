@@ -17,7 +17,7 @@ launchp_args=""
 
 # Optional whitespace-delimited NAME=VALUE assignments for graphical sessions.
 # Values cannot contain whitespace; launcher exports them literally. The rc config is shell-sourced.
-# Reserved names (PATH, IFS, ENV, BASH_ENV, and launchp internals) are rejected.
+# Reserved names (PATH, IFS, shell startup variables, account identity, and launchp internals) are rejected.
 # launchp_environment="DISPLAY=:0 XAUTHORITY=/home/USER/.Xauthority"
 # launchp_environment="XDG_RUNTIME_DIR=/var/run/user/1001 WAYLAND_DISPLAY=wayland-0"
 # launchp_environment="DBUS_SESSION_BUS_ADDRESS=unix:path=/var/run/user/1001/bus"
