@@ -183,8 +183,10 @@ instead of being treated as healthy launches. The supervisor exits with an
 error only after every configured service has become disabled. Zero means
 unlimited restarts.
 The command-line runner defaults to ten restarts. A service may be launched
-under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
-The IPC server authenticates local peers and accepts only clients with the
+under a dedicated UID/GID; the supervisor clears the inherited environment and
+supplementary groups before setgid/setuid and exec. The configuration format
+has no environment-variable pass-through, so services should use absolute
+executable paths and explicit arguments. The IPC server authenticates local peers and accepts only clients with the
 same effective UID as the service. This is a same-UID boundary, not a
 per-client capability or fine-grained ACL system. Services that deliberately
 create a new session can escape their supervisor's process group and need a
