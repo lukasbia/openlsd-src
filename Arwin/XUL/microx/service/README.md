@@ -115,8 +115,9 @@ boot rc service that means root, so use a dedicated non-root UID/GID for
 untrusted or fault-prone services. Explicit UID/GID privilege dropping rejects
 UID 0 or GID 0. Quoting,
 variable expansion, and whitespace inside a field are not supported. The
-parser rejects malformed records, more than 64 services, more than 128 fields
-per record, and configuration files that are not regular files owned by the
+parser rejects malformed records, embedded NUL bytes, duplicate service
+names/endpoints/socket paths, more than 64 services, more than 128 fields per
+record, and configuration files that are not regular files owned by the
 effective user or are writable by group/other. All service records are loaded
 and validated before the supervisor starts any child.
 
