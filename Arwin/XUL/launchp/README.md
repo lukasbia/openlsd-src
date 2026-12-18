@@ -20,7 +20,7 @@ Copy `/usr/local/etc/launchp.conf.sample` to
 with `sysrc launchp_enable=YES`, and set these values in
 `/usr/local/etc/launchp.conf`:
 
-- `launchp_user` to an existing non-root account
+- `launchp_session_user` to an existing non-root account
 - `launchp_command` to the absolute path of the installed interface
 - `launchp_args` optionally to whitespace-delimited arguments
 - `launchp_environment` optionally to environment assignments for the display session
@@ -45,7 +45,7 @@ configuration file and set the required account and interface executable:
 
 ```sh
 install -o root -g wheel -m 600 /usr/local/etc/launchp.conf.sample /usr/local/etc/launchp.conf
-# Edit launchp_user, launchp_command, and any required session environment.
+# Edit launchp_session_user, launchp_command, and any required session environment.
 sysrc launchp_enable=YES
 service launchp start
 service launchp status
