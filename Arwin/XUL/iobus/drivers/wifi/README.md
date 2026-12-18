@@ -9,8 +9,9 @@ chipset-specific backends.
   synchronized backend registry, device descriptors, and attach/detach/
   suspend/resume dispatch. Suspend/resume transitions are tracked, packet
   operations are blocked while suspended, and detach resumes a suspended
-  backend before stopping it. If resume or stop fails, the instance and its
-  backend reference remain live so the bus frontend can retry.
+  backend before stopping it. Backend detach errors are propagated as well;
+  if resume, stop, or chipset detach fails, the instance and backend reference
+  remain live so the bus frontend can retry.
 - `IOWifi7090PCIDriver.c` and `IOWifi7090USBDriver.c` enumerate supported
   devices and delegate exact chipset matching and hardware operations.
 - Chipset backends adapt existing device engines to the I/O Bus attach and
