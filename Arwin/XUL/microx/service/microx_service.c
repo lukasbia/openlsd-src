@@ -573,7 +573,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
     struct pollfd listener_poll;
     struct stat bound_socket;
     struct sigaction sa, old_int, old_term;
-    int have_int = 0;
+    sigset_t control_signals, old_mask;
+    int have_int = 0, have_mask = 0;
     if (endpoint == 0 || handler == NULL) { errno = EINVAL; return -1; }
     if (make_address(path, &sun, &len) < 0) return -1;
     if (validate_socket_parent(path) < 0) return -1;
@@ -628,6 +629,19 @@ microx_service_serve(const char *path, uint32_t endpoint,
         (void)sigaction(SIGINT, &old_int, NULL);
         close(listener); unlink_bound_socket(path, &bound_socket); errno = saved; return -1;
     }
+    sigemptyset(&control_signals);
+    sigaddset(&control_signals, SIGINT);
+    sigaddset(&control_signals, SIGTERM);
+    if (sigprocmask(SIG_UNBLOCK, &control_signals, &old_mask) < 0) {
+        saved = errno;
+        (void)sigaction(SIGINT, &old_int, NULL);
+        (void)sigaction(SIGTERM, &old_term, NULL);
+        close(listener);
+        unlink_bound_socket(path, &bound_socket);
+        errno = saved;
+        return -1;
+    }
+    have_mask = 1;
     listener_poll.fd = listener;
     listener_poll.events = POLLIN;
     for (;;) {
@@ -665,6 +679,7 @@ microx_service_serve(const char *path, uint32_t endpoint,
     unlink_bound_socket(path, &bound_socket);
     if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
     (void)sigaction(SIGTERM, &old_term, NULL);
+    if (have_mask) (void)sigprocmask(SIG_SETMASK, &old_mask, NULL);
     return 0;
 
 listener_fail:
@@ -672,6 +687,7 @@ listener_fail:
     unlink_bound_socket(path, &bound_socket);
     if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
     (void)sigaction(SIGTERM, &old_term, NULL);
+    if (have_mask) (void)sigprocmask(SIG_SETMASK, &old_mask, NULL);
     errno = saved;
     return -1;
 }
@@ -952,8 +968,9 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
 {
     struct child_state *states;
     struct sigaction sa, old_int, old_term;
+    sigset_t control_signals, old_mask;
     size_t i;
-    int status, failed = 0, failure_errno = 0;
+    int status, failed = 0, failure_errno = 0, have_mask = 0;
     struct timespec now, delay = { .tv_sec = 0, .tv_nsec = 10000000L };
     if (!specs || count == 0 || count > MX_MAX_SERVICES) { errno = EINVAL; return -1; }
     states = calloc(count, sizeof(*states));
@@ -968,6 +985,18 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
         errno = saved;
         return -1;
     }
+    sigemptyset(&control_signals);
+    sigaddset(&control_signals, SIGINT);
+    sigaddset(&control_signals, SIGTERM);
+    if (sigprocmask(SIG_UNBLOCK, &control_signals, &old_mask) < 0) {
+        int saved = errno;
+        (void)sigaction(SIGINT, &old_int, NULL);
+        (void)sigaction(SIGTERM, &old_term, NULL);
+        free(states);
+        errno = saved;
+        return -1;
+    }
+    have_mask = 1;
     /* Validate the entire table before starting any child process. */
     for (i = 0; i < count; i++) {
         size_t j;
@@ -1105,6 +1134,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
         cleanup_service_socket(&specs[i], &states[i]);
     (void)sigaction(SIGINT, &old_int, NULL);
     (void)sigaction(SIGTERM, &old_term, NULL);
+    if (have_mask) (void)sigprocmask(SIG_SETMASK, &old_mask, NULL);
     free(states);
     if (failed) { errno = failure_errno ? failure_errno : ECHILD; return -1; }
     return 0;
