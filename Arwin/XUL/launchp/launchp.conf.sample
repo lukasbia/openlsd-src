@@ -17,6 +17,6 @@ launchp_args=""
 # Optional whitespace-delimited NAME=VALUE assignments for graphical sessions.
 # Values cannot contain whitespace; shell expressions are never evaluated.
 # Reserved names (PATH, IFS, ENV, BASH_ENV, and launchp internals) are rejected.
-# launchp_environment="DISPLAY=:0 XAUTHORITY=/home/USER/.Xauthority"
-# launchp_environment="XDG_RUNTIME_DIR=/var/run/user/1001 WAYLAND_DISPLAY=wayland-0"
-# launchp_environment="DBUS_SESSION_BUS_ADDRESS=unix:path=/var/run/user/1001/bus"
+# launchp_environmentironment="DISPLAY=:0 XAUTHORITY=/home/USER/.Xauthority"
+# launchp_environmentironment="XDG_RUNTIME_DIR=/var/run/user/1001 WAYLAND_DISPLAY=wayland-0"
+# launchp_environmentironment="DBUS_SESSION_BUS_ADDRESS=unix:path=/var/run/user/1001/bus"
