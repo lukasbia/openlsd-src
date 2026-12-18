@@ -146,8 +146,11 @@ A service registers one endpoint ID and a request callback. See
 `microx_call()` with an explicit timeout. The wire format contains a magic
 value, protocol version, message type, endpoint, request ID, status, and payload
 length. Integers are serialized in network byte order. The transport rejects
-unknown versions and types, mismatched endpoints and request IDs, truncated
-frames, and payloads larger than 64 KiB. Each request uses a new local socket
+unknown versions and types, mismatched endpoints and request IDs, nonzero
+request status fields, inconsistent reply/error status fields, truncated frames,
+and payloads larger than 64 KiB. Malformed packets are rejected on their
+connection without terminating the service process, so unrelated clients can
+continue using the endpoint. Each request uses a new local socket
 connection; the service handles requests serially. The caller's timeout
 covers connection establishment, request transmission, and reply receipt as
 one end-to-end deadline. Server replies use nonblocking sends with a five
