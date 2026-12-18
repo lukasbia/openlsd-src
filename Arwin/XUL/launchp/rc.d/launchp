@@ -14,6 +14,9 @@ rcvar="launchp_enable"
 
 load_rc_config "$name"
 
+# rc.subr treats ${name}_env as shell syntax; launchp uses validated literal values instead.
+unset launchp_env
+
 : ${launchp_enable:="NO"}
 : ${launchp_config:="/usr/local/etc/launchp.conf"}
 
