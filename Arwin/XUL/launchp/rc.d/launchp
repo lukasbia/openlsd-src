@@ -22,6 +22,9 @@ unset launchp_env launchp_user
 
 command="/usr/sbin/daemon"
 pidfile="/var/run/launchp.pid"
+supervisor_pidfile="/var/run/launchp.supervisor.pid"
+procname="/usr/local/sbin/launchp"
+command_interpreter="/bin/sh"
 
 launchp_load_config()
 {
@@ -73,7 +76,7 @@ launchp_load_config()
 	# Keep rc.subr's special environment hook disabled; launchp validates its own values.
 	unset launchp_env
 
-	command_args="-P $pidfile -u $launchp_session_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
+	command_args="-p $pidfile -P $supervisor_pidfile -u $launchp_session_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
 	export launchp_command launchp_args launchp_environment
 	return 0
 }
@@ -87,6 +90,23 @@ case ${1:-} in
 	launchp_load_config || exit $?
 	;;
 esac
+
+launchp_stop()
+{
+	if [ ! -s "$supervisor_pidfile" ]; then
+		return 0
+	fi
+	_supervisor_pid=$(cat "$supervisor_pidfile") || return 1
+	case $_supervisor_pid in
+	''|*[!0-9]*|0|1)
+		echo "launchp: invalid supervisor pidfile" >&2
+		return 1
+		;;
+	esac
+	kill -TERM "$_supervisor_pid" 2>/dev/null || :
+	wait_for_pids "$_supervisor_pid"
+}
+stop_cmd=launchp_stop
 
 launchp_prestart()
 {
