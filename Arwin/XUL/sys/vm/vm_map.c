@@ -1600,6 +1600,8 @@ vm_map_insert1(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 	 */
 	if (start == end || !vm_map_range_valid(map, start, end))
 		return (KERN_INVALID_ADDRESS);
+	if (map->size > (vm_size_t)-1 - (end - start))
+		return (KERN_NO_SPACE);
 	if (object != NULL && offset > (vm_ooffset_t)-1 - (end - start))
 		return (KERN_INVALID_ARGUMENT);
 
