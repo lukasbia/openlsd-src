@@ -53,6 +53,7 @@ fi
 command="/usr/sbin/daemon"
 pidfile="/var/run/launchp.pid"
 command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
+export launchp_command launchp_args
 
 launchp_prestart()
 {
