@@ -779,6 +779,88 @@ test_reject_writable_socket_directory(void)
     return 0;
 }
 
+static int
+report_signal_mask(const char *path)
+{
+    sigset_t current;
+    const char *value;
+    int fd;
+    ssize_t length;
+
+    if (sigprocmask(SIG_SETMASK, NULL, &current) < 0)
+        return 2;
+    value = sigismember(&current, SIGTERM) == 1 ? "blocked" : "clear";
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0)
+        return 2;
+    length = write(fd, value, strlen(value));
+    (void)close(fd);
+    return length == (ssize_t)strlen(value) ? 0 : 2;
+}
+
+static int
+test_child_signal_mask(const char *self)
+{
+    char executable[PATH_MAX], path[128], result[16] = {0};
+    char *child_argv[4];
+    struct microx_service_spec spec;
+    pid_t supervisor;
+    int status, fd;
+    ssize_t length;
+
+    if (realpath(self, executable) == NULL)
+        return -1;
+    (void)snprintf(path, sizeof(path), "/tmp/microx-signal-mask-%ld.txt",
+        (long)getpid());
+    (void)unlink(path);
+    child_argv[0] = executable;
+    child_argv[1] = "--report-signal-mask";
+    child_argv[2] = path;
+    child_argv[3] = NULL;
+    memset(&spec, 0, sizeof(spec));
+    spec.name = "signal-mask-probe";
+    spec.socket_path = "/tmp/microx-signal-mask-probe.sock";
+    spec.program = executable;
+    spec.argv = child_argv;
+    spec.endpoint = 101;
+    spec.restart_delay_ms = 1;
+    spec.max_restarts = 1;
+
+    supervisor = fork();
+    if (supervisor < 0)
+        return -1;
+    if (supervisor == 0) {
+        sigset_t blocked;
+
+        sigemptyset(&blocked);
+        sigaddset(&blocked, SIGTERM);
+        if (sigprocmask(SIG_BLOCK, &blocked, NULL) < 0)
+            _exit(2);
+        _exit(microx_supervisor_run(&spec, 1) < 0 && errno == ELOOP ?
+            0 : 1);
+    }
+    if (waitpid(supervisor, &status, 0) < 0 || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) {
+        (void)unlink(path);
+        errno = ECHILD;
+        return -1;
+    }
+    fd = open(path, O_RDONLY);
+    if (fd < 0) {
+        (void)unlink(path);
+        return -1;
+    }
+    length = read(fd, result, sizeof(result) - 1);
+    (void)close(fd);
+    (void)unlink(path);
+    (void)unlink(spec.socket_path);
+    if (length != 5 || memcmp(result, "clear", 5) != 0) {
+        errno = EPROTO;
+        return -1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *path = "/tmp/microx-ipc-test.sock";
@@ -787,6 +869,7 @@ int main(int argc, char **argv)
     size_t reply_size = sizeof(reply);
     pid_t child;
     int status;
+    if (argc == 3 && strcmp(argv[1], "--report-signal-mask") == 0) return report_signal_mask(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--report-groups") == 0) return report_supplementary_groups(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--crash") == 0) return crash_once(argv[2]);
     if (argc > 1 && strcmp(argv[1], "--serve-fault") == 0) return serve_mode(argc, argv, 1);
@@ -1094,6 +1177,7 @@ int main(int argc, char **argv)
             }
         }
     }
+    if (test_child_signal_mask(argv[0]) < 0) { perror("service child signal mask isolation"); return 1; }
     if (test_exec_failure_isolation(argv[0]) < 0) { perror("service exec failure isolation"); return 1; }
     if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }
     puts("microx IPC transport and supervisor crash-isolation tests passed");
