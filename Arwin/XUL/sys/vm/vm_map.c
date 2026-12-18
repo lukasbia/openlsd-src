@@ -3104,7 +3104,7 @@ vm_map_madvise(
 		vm_map_try_merge_entries(map, prev_entry, entry);
 		vm_map_unlock(map);
 	} else {
-		vm_pindex_t pstart, pend;
+		vm_pindex_t pstart, pend, entry_pages, delta;
 
 		/*
 		 * madvise behaviors that are implemented in the underlying
@@ -3137,12 +3137,16 @@ vm_map_madvise(
 				continue;
 
 			pstart = OFF_TO_IDX(entry->offset);
-			pend = pstart + atop(entry->end - entry->start);
+			entry_pages = atop(entry->end - entry->start);
+			pend = entry_pages > (vm_pindex_t)-1 - pstart ?
+			    (vm_pindex_t)-1 : pstart + entry_pages;
 			useStart = entry->start;
 			useEnd = entry->end;
 
 			if (entry->start < start) {
-				pstart += atop(start - entry->start);
+				delta = atop(start - entry->start);
+				pstart = delta > (vm_pindex_t)-1 - pstart ?
+				    (vm_pindex_t)-1 : pstart + delta;
 				useStart = start;
 			}
 			if (entry->end > end) {
