@@ -77,7 +77,7 @@ cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment w
 launchp_environment='DISPLAY=$(id)' sh "$LAUNCHP" start
 grep -F '$(id)' "$TESTDIR/env-output" >/dev/null || fail "environment value was evaluated as shell code"
 
-for invalid_env in '1BAD=value' 'launchp_command=/bin/true' '__launchp_ifs=changed'; do
+for invalid_env in '1BAD=value' 'launchp_command=/bin/true' '__launchp_ifs=changed' 'HOME=/tmp/override'; do
 	if launchp_environment="$invalid_env" launchp_command="$TESTDIR/target" sh "$LAUNCHP" start >/dev/null 2>&1; then
 		fail "accepted invalid or reserved environment assignment: $invalid_env"
 	else
