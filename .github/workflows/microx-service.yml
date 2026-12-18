@@ -72,7 +72,7 @@ jobs:
           mem: 4096
           prepare: |
             pkg install -y gmake
-            pw useradd launchptest -s /bin/sh -d /tmp
+            pw usershow launchptest >/dev/null 2>&1 || pw useradd launchptest -s /bin/sh -d /tmp
           run: |
             gmake -C Arwin/XUL/microx/service clean all
             gmake -C Arwin/XUL/microx/service test
