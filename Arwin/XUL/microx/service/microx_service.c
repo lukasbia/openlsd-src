@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
 #endif
