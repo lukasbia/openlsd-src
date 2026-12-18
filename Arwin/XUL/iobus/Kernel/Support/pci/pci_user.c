@@ -147,6 +147,7 @@ struct pci_user_bar_lease {
 	struct pci_user_file *owner;
 	bool active;
 	bool in_file;
+	bool releasing;
 	struct resource *resource;
 	int type;
 	int rid;
@@ -738,6 +739,9 @@ pci_user_access_bar(struct pci_user_file *file,
 	lease = pci_user_find_bar_lease(file, request->pubi_lease_id);
 	if (lease == NULL)
 		return (ENOENT);
+	/* A lease being returned must not permit further register access. */
+	if (lease->releasing)
+		return (EBUSY);
 	if (request->pubi_op != PCIBARIO_READ &&
 	    request->pubi_op != PCIBARIO_WRITE)
 		return (EINVAL);
@@ -2171,17 +2175,23 @@ getconfexit:
 			error = ENOENT;
 			break;
 		}
+		/*
+		 * Revoke register access before attempting reset/resource release.
+		 * Keep a failed release attached to this open file so the owner can
+		 * retry the ioctl.  If the descriptor closes first, the cdevpriv
+		 * destructor makes one final attempt and quarantines on failure.
+		 */
 		TAILQ_REMOVE(&user_file->leases, held_lease, link);
 		user_file->lease_count--;
 		held_lease->in_file = false;
+		held_lease->releasing = true;
 		error = pci_user_release_bar_lease(held_lease);
 		if (error != 0) {
+			held_lease->in_file = true;
+			TAILQ_INSERT_TAIL(&user_file->leases, held_lease, link);
+			user_file->lease_count++;
 			device_printf(held_lease->dev,
-			    "failed to release user PCI BAR lease; device quarantined\n");
-			if (held_lease->active)
-				pci_user_quarantine_device_leases(held_lease->dev);
-			else
-				pci_user_quarantine_lease(held_lease);
+			    "PCI BAR lease release failed; access revoked, retry unlease\\n");
 		}
 		break;
 
