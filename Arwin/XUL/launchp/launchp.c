@@ -28,9 +28,17 @@ extern char **environ;
 static void
 reap_children(int signo)
 {
+    int saved_errno = errno;
+    pid_t pid;
+
     (void)signo;
-    while (waitpid(-1, NULL, WNOHANG) > 0)
-        ;
+    for (;;) {
+        pid = waitpid(-1, NULL, WNOHANG);
+        if (pid > 0 || (pid < 0 && errno == EINTR))
+            continue;
+        break;
+    }
+    errno = saved_errno;
 }
 
 static int
