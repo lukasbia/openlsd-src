@@ -62,12 +62,17 @@ parse_decimal(const char *text, unsigned long maximum, unsigned long *value)
 static int
 validate_socket_directory(const char *socket_path, uid_t uid, gid_t gid)
 {
-    const char *slash = strrchr(socket_path, '/');
-    char *directory;
+    const char *slash;
+    char *directory, *component, *saveptr = NULL;
     size_t length;
     struct stat st;
-    int fd, saved;
+    int fd, next, saved;
 
+    if (socket_path == NULL || socket_path[0] != '/') {
+        errno = EINVAL;
+        return -1;
+    }
+    slash = strrchr(socket_path, '/');
     if (slash == NULL || slash[1] == '\0') {
         errno = EINVAL;
         return -1;
@@ -84,27 +89,60 @@ validate_socket_directory(const char *socket_path, uid_t uid, gid_t gid)
     }
     if (directory == NULL)
         return -1;
-    fd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    saved = errno;
-    free(directory);
-    if (fd < 0) {
-        errno = saved;
-        return -1;
+
+    fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
+        goto fail;
+    if (fstat(fd, &st) < 0)
+        goto fail;
+    if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
+        !((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)) {
+        errno = EACCES;
+        goto fail;
     }
-    if (fstat(fd, &st) < 0) {
-        saved = errno;
-        close(fd);
-        errno = saved;
-        return -1;
+
+    component = strtok_r(directory, "/", &saveptr);
+    while (component != NULL) {
+        if (strcmp(component, ".") != 0) {
+            next = openat(fd, component,
+                O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+            if (next < 0)
+                goto fail;
+            if (fstat(next, &st) < 0) {
+                saved = errno;
+                close(next);
+                errno = saved;
+                goto fail;
+            }
+            if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
+                !((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)) {
+                close(next);
+                errno = EACCES;
+                goto fail;
+            }
+            close(fd);
+            fd = next;
+        }
+        component = strtok_r(NULL, "/", &saveptr);
     }
-    close(fd);
-    if (!S_ISDIR(st.st_mode) || st.st_uid != uid || st.st_gid != gid ||
+
+    if (st.st_uid != uid || st.st_gid != gid ||
         (st.st_mode & S_IWUSR) == 0 ||
         (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
         errno = EACCES;
-        return -1;
+        goto fail;
     }
+    close(fd);
+    free(directory);
     return 0;
+
+fail:
+    saved = errno;
+    if (fd >= 0)
+        close(fd);
+    free(directory);
+    errno = saved;
+    return -1;
 }
 
 static int
