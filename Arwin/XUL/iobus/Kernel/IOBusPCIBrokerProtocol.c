@@ -183,7 +183,13 @@ IOBusPCIEncodeEnumeration(void *buffer, size_t capacity,
         e[18] = d->programming_interface;
         e[19] = d->revision;
         put32(e + 20, d->unit);
-        memcpy(e + 24, d->name, 16);
+        {
+            size_t name_length = strnlen(d->name, sizeof(d->name));
+
+            if (name_length > 16)
+                name_length = 16;
+            memcpy(e + 24, d->name, name_length);
+        }
     }
     *written = required;
     return 0;
