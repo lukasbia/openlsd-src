@@ -13,40 +13,40 @@ usage()
 apply_environment()
 {
 	[ -n "${launchp_env:-}" ] || return 0
-	_old_ifs=$IFS
+	__launchp_ifs=$IFS
 	case $- in
-	*f*) _old_noglob=yes ;;
-	*) _old_noglob=no; set -f ;;
+	*f*) __launchp_noglob=yes ;;
+	*) __launchp_noglob=no; set -f ;;
 	esac
 	IFS=' 	
 '
-	_status=0
-	for _assignment in $launchp_env; do
-		case $_assignment in
+	__launchp_status=0
+	for __launchp_assignment in $launchp_env; do
+		case $__launchp_assignment in
 		*=*) ;;
 		*)
 			echo "launchp: invalid environment assignment" >&2
-			_status=1
+			__launchp_status=1
 			break
 			;;
 		esac
-		_name=${_assignment%%=*}
-		case $_name in
-		''|[0-9]*|*[!A-Za-z0-9_]*|launchp_*|PATH|IFS|ENV|BASH_ENV)
-			echo "launchp: invalid or reserved environment variable: $_name" >&2
-			_status=1
+		__launchp_name=${__launchp_assignment%%=*}
+		case $__launchp_name in
+		''|[0-9]*|*[!A-Za-z0-9_]*|launchp_*|__launchp_*|PATH|IFS|ENV|BASH_ENV)
+			echo "launchp: invalid or reserved environment variable: $__launchp_name" >&2
+			__launchp_status=1
 			break
 			;;
 		esac
-		export "$_assignment" || {
+		export "$__launchp_assignment" || {
 			echo "launchp: cannot export environment assignment" >&2
-			_status=1
+			__launchp_status=1
 			break
 		}
 	done
-	IFS=$_old_ifs
-	[ "$_old_noglob" = yes ] || set +f
-	return "$_status"
+	IFS=$__launchp_ifs
+	[ "$__launchp_noglob" = yes ] || set +f
+	return "$__launchp_status"
 }
 
 if [ "$#" -ne 1 ] || [ "$1" != "start" ]; then
@@ -77,11 +77,11 @@ apply_environment || exit 78
 # Arguments are deliberately whitespace-delimited; never evaluate shell code.
 set -f
 if [ -n "${launchp_args:-}" ]; then
-	_old_ifs=$IFS
+	__launchp_ifs=$IFS
 	IFS=' 	
 '
 	set -- $launchp_args
-	IFS=$_old_ifs
+	IFS=$__launchp_ifs
 	exec "$launchp_command" "$@"
 fi
 
