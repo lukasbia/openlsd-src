@@ -1953,6 +1953,8 @@ vm_map_fixed(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 	vm_offset_t end;
 	int result;
 
+	if (length == 0 || length > (vm_offset_t)-1 - start)
+		return (KERN_INVALID_ADDRESS);
 	end = start + length;
 	KASSERT((cow & MAP_STACK_AREA) == 0 || object == NULL,
 	    ("vm_map_fixed: non-NULL backing object for stack"));
@@ -2060,8 +2062,10 @@ vm_map_alignspace(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 		if (aligned_addr < free_addr)
 			return (KERN_NO_SPACE);
 		*addr = vm_map_findspace(map, aligned_addr, length);
-		if (*addr + length > vm_map_max(map) ||
-		    (max_addr != 0 && *addr + length > max_addr))
+		if (*addr > vm_map_max(map) ||
+		    length > vm_map_max(map) - *addr ||
+		    (max_addr != 0 && (*addr > max_addr ||
+		    length > max_addr - *addr)))
 			return (KERN_NO_SPACE);
 		free_addr = *addr;
 		if (free_addr == aligned_addr) {
@@ -2080,9 +2084,13 @@ vm_map_find_aligned(vm_map_t map, vm_offset_t *addr, vm_size_t length,
     vm_offset_t max_addr, vm_offset_t alignment)
 {
 	/* XXXKIB ASLR eh ? */
+	if (length == 0)
+		return (KERN_INVALID_ADDRESS);
 	*addr = vm_map_findspace(map, *addr, length);
-	if (*addr + length > vm_map_max(map) ||
-	    (max_addr != 0 && *addr + length > max_addr))
+	if (*addr > vm_map_max(map) ||
+	    length > vm_map_max(map) - *addr ||
+	    (max_addr != 0 && (*addr > max_addr ||
+	    length > max_addr - *addr)))
 		return (KERN_NO_SPACE);
 	return (vm_map_alignspace(map, NULL, 0, addr, length, max_addr,
 	    alignment));
@@ -2119,9 +2127,12 @@ vm_map_find_locked(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
     vm_prot_t prot, vm_prot_t max, int cow)
 {
 	vm_offset_t alignment, curr_min_addr, min_addr;
+	vm_size_t search_length;
 	int gap, pidx, rv, try;
 	bool cluster, en_aslr, update_anon;
 
+	if (length == 0 || length > (vm_offset_t)-1 - *addr)
+		return (KERN_INVALID_ADDRESS);
 	KASSERT((cow & MAP_STACK_AREA) == 0 || object == NULL,
 	    ("non-NULL backing object for stack"));
 	MPASS((cow & MAP_REMAP) == 0 || (find_space == VMFS_NO_SPACE &&
@@ -2212,10 +2223,13 @@ again:
 			gap = vm_map_max(map) > MAP_32BIT_MAX_ADDR &&
 			    (max_addr == 0 || max_addr > MAP_32BIT_MAX_ADDR) ?
 			    aslr_pages_rnd_64[pidx] : aslr_pages_rnd_32[pidx];
-			*addr = vm_map_findspace(map, curr_min_addr,
-			    length + gap * pagesizes[pidx]);
-			if (*addr + length + gap * pagesizes[pidx] >
-			    vm_map_max(map))
+			if ((vm_size_t)gap >
+			    ((vm_size_t)-1 - length) / pagesizes[pidx])
+				goto again;
+			search_length = length + gap * pagesizes[pidx];
+			*addr = vm_map_findspace(map, curr_min_addr, search_length);
+			if (*addr > vm_map_max(map) ||
+			    search_length > vm_map_max(map) - *addr)
 				goto again;
 			/* And randomize the start address. */
 			*addr += (arc4random() % gap) * pagesizes[pidx];
@@ -2223,8 +2237,10 @@ again:
 				goto again;
 		} else {
 			*addr = vm_map_findspace(map, curr_min_addr, length);
-			if (*addr + length > vm_map_max(map) ||
-			    (max_addr != 0 && *addr + length > max_addr)) {
+			if (*addr > vm_map_max(map) ||
+			    length > vm_map_max(map) - *addr ||
+			    (max_addr != 0 && (*addr > max_addr ||
+			    length > max_addr - *addr))) {
 				if (cluster) {
 					cluster = false;
 					MPASS(try == 1);
@@ -2247,12 +2263,15 @@ again:
 			return (rv);
 		}
 	} else if ((cow & MAP_REMAP) != 0) {
-		if (!vm_map_range_valid(map, *addr, *addr + length))
+		if (length > (vm_offset_t)-1 - *addr ||
+		    !vm_map_range_valid(map, *addr, *addr + length))
 			return (KERN_INVALID_ADDRESS);
 		rv = vm_map_delete(map, *addr, *addr + length);
 		if (rv != KERN_SUCCESS)
 			return (rv);
 	}
+	if (length > (vm_offset_t)-1 - *addr)
+		return (KERN_INVALID_ADDRESS);
 	if ((cow & MAP_STACK_AREA) != 0) {
 		rv = vm_map_stack_locked(map, *addr, length, sgrowsiz, prot,
 		    max, cow);
