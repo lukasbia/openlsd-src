@@ -1,0 +1,15 @@
+# OpenLSD launchp configuration.
+# Copy to /usr/local/etc/launchp.conf and edit for the target system.
+# Keep this file owned by root and not writable by unprivileged users.
+
+# Enable launchp in the normal multi-user boot sequence.
+launchp_enable="NO"
+
+# Account that owns the graphical/interface session. Never use root.
+launchp_user=""
+
+# Absolute path to the installed interface/session executable.
+launchp_command=""
+
+# Optional whitespace-delimited arguments; shell expressions are not evaluated.
+launchp_args=""
