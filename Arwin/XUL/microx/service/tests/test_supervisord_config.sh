@@ -13,6 +13,14 @@ if ./microx_supervisord -c "$config"; then
     exit 1
 fi
 
+# Non-canonical absolute socket paths must be rejected before any child starts.
+printf '%s\\n' 'dotdot 47 /tmp/../tmp/microx-dotdot.sock - - /bin/true' > "$config"
+chmod 600 "$config"
+if ./microx_supervisord -c "$config"; then
+    echo "supervisor accepted a socket path containing dot-dot" >&2
+    exit 1
+fi
+
 # Embedded NUL bytes must not hide trailing configuration fields.
 printf 'nul 43 /tmp/microx-nul.sock - - /bin/true\000 hidden\n' > "$config"
 chmod 600 "$config"
