@@ -23,6 +23,6 @@ jobs:
           sh -n Arwin/XUL/launchp/rc.d/launchp
           sh -n Arwin/XUL/launchp/tests/launchp_test.sh
       - name: Test root refusal
-        run: sh Arwin/XUL/launchp/tests/launchp_test.sh
+        run: sudo sh Arwin/XUL/launchp/tests/launchp_test.sh
       - name: Test launcher as an unprivileged account
         run: sudo -u nobody sh Arwin/XUL/launchp/tests/launchp_test.sh
