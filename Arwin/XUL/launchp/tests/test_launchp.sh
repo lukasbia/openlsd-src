@@ -37,6 +37,7 @@ EOF
 ${CC:-cc} -Wall -Wextra -Werror "$TMP/smoke.c" -o "$TMP/Applications/Smoke.app/bin/smoke"
 chmod 755 "$TMP/Applications/Smoke.app/bin/smoke"
 
+export LAUNCHP_TEST_MARKER="$TMP/started"
 "$LAUNCHP_DIR/launchp" -s "$TMP/runtime/launchp.sock" -d "$TMP/Applications" &
 DAEMON=$!
 i=0
