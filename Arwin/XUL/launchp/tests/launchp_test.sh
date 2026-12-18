@@ -65,13 +65,15 @@ LAUNCHP_TEST_ENV_OUTPUT="$TESTDIR/env-output" \
 launchp_command="$TESTDIR/target" \
 launchp_args='--display :0 --safe-mode' \
 launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
-export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT launchp_command launchp_args launchp_environment
+export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment
 
 sh "$LAUNCHP" start
 printf '%s\n' '--display' ':0' '--safe-mode' > "$TESTDIR/expected"
 cmp "$TESTDIR/expected" "$TESTDIR/output" || fail "arguments were not forwarded intact"
 printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
 cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
+printf '%s\\n' unset unset unset > "$TESTDIR/expected-internal"
+cmp "$TESTDIR/expected-internal" "$TESTDIR/internal-output" || fail "launcher settings leaked into interface environment"
 
 # Environment values are exported literally; command substitutions are not evaluated.
 launchp_environment='DISPLAY=$(id)' sh "$LAUNCHP" start
