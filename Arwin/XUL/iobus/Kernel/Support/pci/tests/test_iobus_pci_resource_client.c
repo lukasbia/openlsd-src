@@ -46,7 +46,7 @@ main(void)
             0, IOBUS_PCI_RESOURCE_READ_ONLY, &value), ENOTTY) != 0;
     if (unopened.fd != -1 || unopened.lease_id != 0 ||
         unopened.length != 0) {
-        fprintf(stderr, "failed open corrupted the initialized handle\\n");
+        fprintf(stderr, "failed open corrupted the initialized handle\n");
         failures++;
     }
 
