@@ -22,7 +22,7 @@ if [ -f "$launchp_config" ]; then
 		echo "launchp: cannot inspect configuration owner" >&2
 		exit 78
 	}
-	_config_mode=$(stat -f '%Lp' "$launchp_config" 2>/dev/null) || {
+	_config_mode=$(stat -f '%#p' "$launchp_config" 2>/dev/null) || {
 		echo "launchp: cannot inspect configuration permissions" >&2
 		exit 78
 	}
