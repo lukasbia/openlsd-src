@@ -12,7 +12,7 @@ usage()
 
 apply_environment()
 {
-	[ -n "${launchp_env:-}" ] || return 0
+	[ -n "${launchp_environment:-}" ] || return 0
 	__launchp_ifs=$IFS
 	case $- in
 	*f*) __launchp_noglob=yes ;;
@@ -21,7 +21,7 @@ apply_environment()
 	IFS=' 	
 '
 	__launchp_status=0
-	for __launchp_assignment in $launchp_env; do
+	for __launchp_assignment in $launchp_environment; do
 		case $__launchp_assignment in
 		*=*) ;;
 		*)
@@ -73,7 +73,7 @@ if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
 fi
 
 apply_environment || exit 78
-unset launchp_env
+unset launchp_environment
 
 # Arguments are deliberately whitespace-delimited; never evaluate shell code.
 set -f
