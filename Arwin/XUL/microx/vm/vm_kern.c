@@ -156,6 +156,9 @@ kva_alloc(vm_size_t size)
 {
 	vmem_addr_t addr;
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
+
 	TSENTER();
 	size = round_page(size);
 	if (vmem_xalloc(kernel_arena, size, 0, 0, 0, VMEM_ADDR_MIN,
@@ -176,6 +179,9 @@ void *
 kva_alloc_aligned(vm_size_t size, vm_size_t align)
 {
 	vmem_addr_t addr;
+
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
 
 	TSENTER();
 	size = round_page(size);
@@ -329,6 +335,9 @@ kmem_alloc_attr_domainset(struct domainset *ds, vm_size_t size, int flags,
 	int start_segind;
 
 	start_segind = -1;
+
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
 
 	if (vm_domainset_iter_policy_init(&di, ds, &domain, &flags) != 0)
 		return (NULL);
