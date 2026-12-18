@@ -1698,11 +1698,13 @@ vmem_free(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 }
 
 void
-vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size __unused)
+vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 {
 	bt_t *bt;
 	bt_t *t;
 
+	if (size == 0 || vmem_roundup_size(vm, size) == 0)
+		return;
 	MPASS(size > 0);
 
 	VMEM_LOCK(vm);
