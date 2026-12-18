@@ -6,7 +6,7 @@ set -eu
 
 LAUNCHP=$(dirname "$0")/../launchp
 
-if "$LAUNCHP" invalid >/dev/null 2>&1; then
+if sh "$LAUNCHP" invalid >/dev/null 2>&1; then
 	echo "launchp accepted an invalid command" >&2
 	exit 1
 else
@@ -17,7 +17,7 @@ else
 	}
 fi
 
-if "$LAUNCHP" start >/dev/null 2>&1; then
+if sh "$LAUNCHP" start >/dev/null 2>&1; then
 	echo "launchp unexpectedly started without configuration" >&2
 	exit 1
 else
