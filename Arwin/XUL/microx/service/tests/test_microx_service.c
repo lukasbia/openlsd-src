@@ -160,6 +160,10 @@ static int test_service_crash_isolation(const char *self)
             struct timespec pause = { .tv_sec = 0, .tv_nsec = 10000000L };
             nanosleep(&pause, NULL);
         }
+        {
+            struct timespec pause = { .tv_sec = 0, .tv_nsec = 100000000L };
+            nanosleep(&pause, NULL);
+        }
         if (access(fault_path, F_OK) == 0 ||
             wait_reply(stable_path, 9, "surviving-peer", 14,
                 "surviving-peer", 14) < 0 ||
