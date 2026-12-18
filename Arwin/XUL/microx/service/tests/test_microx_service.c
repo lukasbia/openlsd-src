@@ -944,7 +944,7 @@ test_supervisor_unblocks_shutdown(const char *self)
 
         errno = 0;
         parsed = length > 0 ? strtol(pid_text, &end, 10) : -1;
-        if (length <= 0 || errno != 0 || end == pid_text || *end != '\\0' ||
+        if (length <= 0 || errno != 0 || end == pid_text || *end != '\0' ||
             parsed <= 1 || parsed > INT_MAX)
             parsed = -1;
         service_pid = (pid_t)parsed;
