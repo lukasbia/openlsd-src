@@ -1,15 +1,21 @@
 # OpenLSD launchp configuration.
 # Copy to /usr/local/etc/launchp.conf and edit for the target system.
-# Keep this file owned by root and not writable by unprivileged users.
+# This file must be owned by root and must not be group/world writable.
 
 # Enable launchp in the normal multi-user boot sequence.
 launchp_enable="NO"
 
-# Account that owns the graphical/interface session. Never use root.
+# Existing account that owns the interface session. UID must not be zero.
 launchp_user=""
 
 # Absolute path to the installed interface/session executable.
 launchp_command=""
 
-# Optional whitespace-delimited arguments; shell expressions are not evaluated.
+# Optional whitespace-delimited arguments. Shell expressions are not evaluated.
 launchp_args=""
+
+# Optional environment for graphical sessions.
+# Set only values appropriate for the active display server/session.
+# launchp_env="DISPLAY=:0 XAUTHORITY=/home/USER/.Xauthority"
+# launchp_env="XDG_RUNTIME_DIR=/var/run/user/1001 WAYLAND_DISPLAY=wayland-0"
+# launchp_env="DBUS_SESSION_BUS_ADDRESS=unix:path=/var/run/user/1001/bus"
