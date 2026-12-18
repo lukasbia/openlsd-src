@@ -257,8 +257,9 @@ smmu_acpi_attach(device_t dev)
 	err = iommu_register(iommu);
 	if (err) {
 		device_printf(dev, "Failed to register SMMU.\n");
-		return (ENXIO);
+		goto error;
 	}
+	sc->iommu_registered = true;
 
 	return (0);
 
