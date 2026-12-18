@@ -1,0 +1,49 @@
+#!/bin/sh
+#
+# OpenLSD launchp: start the configured user interface as an unprivileged user.
+# Configuration is supplied by the launchp rc service.
+
+PATH=/bin:/usr/bin:/sbin:/usr/sbin
+export PATH
+
+usage()
+{
+	echo "usage: launchp start" >&2
+}
+
+if [ "$#" -ne 1 ] || [ "$1" != "start" ]; then
+	usage
+	exit 64
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+	echo "launchp: refusing to start the interface as root" >&2
+	exit 77
+fi
+
+case ${launchp_command:-} in
+/*) ;;
+*)
+	echo "launchp: launchp_command must be an absolute path" >&2
+	exit 78
+;;
+esac
+
+if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
+	echo "launchp: interface executable is missing or not executable: $launchp_command" >&2
+	exit 78
+fi
+
+# launchp_args is intentionally whitespace-delimited, without shell evaluation.
+# Disable pathname expansion before splitting it into argv elements.
+set -f
+if [ -n "${launchp_args:-}" ]; then
+	_old_ifs=$IFS
+	IFS=' 	
+'
+	set -- $launchp_args
+	IFS=$_old_ifs
+	exec "$launchp_command" "$@"
+fi
+
+exec "$launchp_command"
