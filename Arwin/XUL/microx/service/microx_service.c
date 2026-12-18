@@ -623,9 +623,8 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
             _exit(126);
         close_inherited_fds();
         if (spec->drop_privileges) {
-            gid_t groups[1];
-            groups[0] = spec->run_gid;
-            if (setgroups(1, groups) < 0 ||
+            /* Do not carry any supplementary group membership into a service. */
+            if (setgroups(0, NULL) < 0 ||
                 setgid(spec->run_gid) < 0 || setuid(spec->run_uid) < 0)
                 _exit(126);
             if (getuid() != spec->run_uid || geteuid() != spec->run_uid ||
