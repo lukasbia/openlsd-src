@@ -114,6 +114,8 @@ iowifi_parse_rsn(const uint8_t *ie, size_t total,
 		caps = iowifi_get_le16(p);
 		ad->pmf_required = (caps & IOWIFI_RSN_CAP_MFPR) != 0;
 		ad->pmf_capable = (caps & IOWIFI_RSN_CAP_MFPC) != 0;
+		if (ad->pmf_required && !ad->pmf_capable)
+			return (EINVAL);
 		p += 2;
 	}
 	if (p != end) {
@@ -126,7 +128,7 @@ iowifi_parse_rsn(const uint8_t *ie, size_t total,
 		p += (size_t)count * 16;
 	}
 	if (p != end) {
-		if ((size_t)(end - p) != 4)
+		if (!ad->pmf_capable || (size_t)(end - p) != 4)
 			return (EINVAL);
 		p += 4;
 	}
