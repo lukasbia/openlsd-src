@@ -101,22 +101,15 @@ jobs:
             EOF
             chmod 600 /usr/local/etc/launchp.conf
             printf '%s\n' 'launchp_enable="NO"' >> /etc/rc.conf
-            id
-            ls -ld /var/run
-            stat -f '%u %g %#p' /var/run
-            touch /var/run/launchp-permission-test
-            rm -f /var/run/launchp-permission-test
             rm -f /tmp/launchp-test-marker /var/run/launchp.pid /var/run/launchp.supervisor.pid
             timeout -k 2 15 sh /etc/rc.d/launchp start
             sleep 1
             test ! -e /var/run/launchp.pid
             test ! -e /var/run/launchp.supervisor.pid
+            if timeout -k 2 10 sh /etc/rc.d/launchp status; then exit 1; fi
             test ! -e /tmp/launchp-test-marker
-            timeout -k 2 5 sh /etc/rc.d/launchp onestart || :
-            child_pid=$(cat /var/run/launchp.pid)
-            supervisor_pid=$(cat /var/run/launchp.supervisor.pid)
-            ps -ww -p "$child_pid" -o pid,ppid,command
-            ps -ww -p "$supervisor_pid" -o pid,ppid,command
+            timeout -k 2 15 sh /etc/rc.d/launchp onestart
+            timeout -k 2 10 sh /etc/rc.d/launchp status
             i=0
             while [ ! -f /tmp/launchp-test-marker ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
             test -f /tmp/launchp-test-marker
