@@ -1945,6 +1945,7 @@ smmu_ctx_free(device_t dev, struct iommu_ctx *ioctx)
 {
 	struct smmu_softc *sc;
 	struct smmu_ctx *ctx;
+	int i;
 
 	IOMMU_ASSERT_LOCKED(ioctx->domain->iommu);
 
@@ -1953,7 +1954,7 @@ smmu_ctx_free(device_t dev, struct iommu_ctx *ioctx)
 
 	if (ctx->ste_initialized) {
 		if (ctx->buswide_initialized) {
-			for (int i = 0; i < PCI_SLOTMAX; i++)
+			for (i = 0; i < PCI_SLOTMAX; i++)
 				smmu_deinit_ste(sc, ctx->sid | i);
 		} else {
 			smmu_deinit_ste(sc, ctx->sid);
