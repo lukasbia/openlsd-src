@@ -32,7 +32,7 @@ apply_environment()
 		esac
 		__launchp_name=${__launchp_assignment%%=*}
 		case $__launchp_name in
-		''|[0-9]*|*[!A-Za-z0-9_]*|launchp_*|__launchp_*|PATH|IFS|ENV|BASH_ENV)
+		''|[0-9]*|*[!A-Za-z0-9_]*|launchp_*|__launchp_*|PATH|IFS|ENV|BASH_ENV|HOME|USER|LOGNAME|SHELL|UID|EUID|PPID)
 			echo "launchp: invalid or reserved environment variable: $__launchp_name" >&2
 			__launchp_status=1
 			break
