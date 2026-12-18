@@ -603,16 +603,31 @@ test_reject_foreign_client_uid(void)
 
         if (setgid((gid_t)65534) < 0 || setuid((uid_t)65534) < 0)
             _exit(2);
-        fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
-        if (fd < 0)
-            _exit(3);
         memset(&address, 0, sizeof(address));
         address.sun_family = AF_UNIX;
         memcpy(address.sun_path, path, strlen(path) + 1);
-        if (connect(fd, (struct sockaddr *)&address, sizeof(address)) < 0 ||
-            send(fd, request, sizeof(request), 0) != (ssize_t)sizeof(request)) {
+        for (i = 0; i < 200; i++) {
+            fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+            if (fd < 0)
+                _exit(3);
+            if (connect(fd, (struct sockaddr *)&address, sizeof(address)) == 0)
+                break;
+            status = errno;
             close(fd);
-            _exit(4);
+            if (status != ECONNREFUSED && status != ENOENT)
+                _exit(4);
+            {
+                struct timespec pause = {
+                    .tv_sec = 0, .tv_nsec = 10000000L
+                };
+                (void)nanosleep(&pause, NULL);
+            }
+        }
+        if (i == 200 ||
+            send(fd, request, sizeof(request), 0) != (ssize_t)sizeof(request)) {
+            if (i != 200)
+                close(fd);
+            _exit(5);
         }
         ready.fd = fd;
         ready.events = POLLIN;
