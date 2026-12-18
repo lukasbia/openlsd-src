@@ -64,7 +64,7 @@ cat > "$TESTDIR/target" <<'TARGET'
 #!/bin/sh
 printf '%s\n' "$@" > "$LAUNCHP_TEST_OUTPUT"
 printf '%s\n' "${DISPLAY-}" "${XDG_RUNTIME_DIR-}" > "$LAUNCHP_TEST_ENV_OUTPUT"
-printf '%s\n' "${launchp_command-unset}" "${launchp_args-unset}" "${launchp_environment-unset}" "${launchp_env-unset}" "${__launchp_ifs-unset}" "${__launchp_status-unset}" "${__launchp_exec_command-unset}" "${launchp_user-unset}" "${launchp_config-unset}" "${launchp_enable-unset}" > "$LAUNCHP_TEST_INTERNAL_OUTPUT"
+printf '%s\n' "${launchp_command-unset}" "${launchp_args-unset}" "${launchp_environment-unset}" "${launchp_env-unset}" "${__launchp_ifs-unset}" "${__launchp_status-unset}" "${__launchp_exec_command-unset}" "${launchp_session_user-unset}" "${launchp_config-unset}" "${launchp_enable-unset}" > "$LAUNCHP_TEST_INTERNAL_OUTPUT"
 TARGET
 chmod 755 "$TESTDIR/target"
 
@@ -76,10 +76,10 @@ launchp_args='--display :0 --safe-mode $(id) *.txt' \
 launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
 launchp_env='SHOULD_NOT_LEAK=1' \
 __launchp_exec_command='/tmp/should-not-leak' \
-launchp_user='should-not-leak' \
+launchp_session_user='should-not-leak' \
 launchp_config='/tmp/should-not-leak' \
 launchp_enable='YES' \
-export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment launchp_env __launchp_exec_command launchp_user launchp_config launchp_enable
+export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment launchp_env __launchp_exec_command launchp_session_user launchp_config launchp_enable
 
 sh "$LAUNCHP" start
 printf '%s\n' '--display' ':0' '--safe-mode' '$(id)' '*.txt' > "$TESTDIR/expected"
