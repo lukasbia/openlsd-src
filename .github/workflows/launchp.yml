@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Check whitespace
         run: git diff --check HEAD^ HEAD
       - name: Check shell syntax
