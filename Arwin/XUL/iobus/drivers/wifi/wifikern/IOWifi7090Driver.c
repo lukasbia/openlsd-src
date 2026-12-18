@@ -39,6 +39,7 @@ struct IOWifi7090Instance {
 	struct IOWifi7090BackendSlot *slot;
 	void *backend_context;
 	bool started;
+	bool suspended;
 };
 
 static struct mtx iowifi7090_lock;
@@ -386,6 +387,8 @@ IOWifi7090Start(struct IOWifi7090Instance *instance)
 		return (EINVAL);
 	if (instance->started)
 		return (EALREADY);
+	if (instance->suspended)
+		return (EBUSY);
 	if (instance->backend->start == NULL)
 		return (EOPNOTSUPP);
 	error = instance->backend->start(instance, instance->backend_context);
@@ -414,21 +417,37 @@ IOWifi7090Stop(struct IOWifi7090Instance *instance)
 int
 IOWifi7090Suspend(struct IOWifi7090Instance *instance)
 {
+	int error;
+
 	if (instance == NULL)
 		return (EINVAL);
+	if (instance->suspended)
+		return (EALREADY);
 	if (instance->backend->suspend == NULL)
-		return (0);
-	return (instance->backend->suspend(instance, instance->backend_context));
+		return (EOPNOTSUPP);
+
+	error = instance->backend->suspend(instance, instance->backend_context);
+	if (error == 0)
+		instance->suspended = true;
+	return (error);
 }
 
 int
 IOWifi7090Resume(struct IOWifi7090Instance *instance)
 {
+	int error;
+
 	if (instance == NULL)
 		return (EINVAL);
+	if (!instance->suspended)
+		return (EALREADY);
 	if (instance->backend->resume == NULL)
-		return (0);
-	return (instance->backend->resume(instance, instance->backend_context));
+		return (EOPNOTSUPP);
+
+	error = instance->backend->resume(instance, instance->backend_context);
+	if (error == 0)
+		instance->suspended = false;
+	return (error);
 }
 
 int
@@ -437,7 +456,7 @@ IOWifi7090Transmit(struct IOWifi7090Instance *instance, const void *frame,
 {
 	if (instance == NULL || frame == NULL || length == 0)
 		return (EINVAL);
-	if (!instance->started)
+	if (!instance->started || instance->suspended)
 		return (ENETDOWN);
 	if (instance->backend->transmit == NULL)
 		return (EOPNOTSUPP);
@@ -450,6 +469,8 @@ IOWifi7090SetChannel(struct IOWifi7090Instance *instance, uint16_t channel)
 {
 	if (instance == NULL || channel == 0)
 		return (EINVAL);
+	if (instance->suspended)
+		return (EBUSY);
 	if (instance->backend->set_channel == NULL)
 		return (EOPNOTSUPP);
 	return (instance->backend->set_channel(instance,
