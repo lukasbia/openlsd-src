@@ -330,7 +330,6 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 fail:
 	IOMMU_LOCK(iommu);
 	iommu_free_ctx_locked(iommu, ioctx);
-	iommu_domain_free(iodom);
 	sx_xunlock(&iommu_ctx_sx);
 	return (NULL);
 }
@@ -388,6 +387,7 @@ void
 iommu_free_ctx_locked(struct iommu_unit *iommu, struct iommu_ctx *ioctx)
 {
 	struct bus_dma_tag_iommu *tag;
+	struct iommu_domain *iodom;
 	int error;
 
 	IOMMU_ASSERT_LOCKED(iommu);
@@ -400,6 +400,7 @@ iommu_free_ctx_locked(struct iommu_unit *iommu, struct iommu_ctx *ioctx)
 	}
 
 	tag = ioctx->tag;
+	iodom = ioctx->domain;
 
 	IOMMU_CTX_FREE(iommu->dev, ioctx);
 	IOMMU_UNLOCK(iommu);
@@ -407,7 +408,7 @@ iommu_free_ctx_locked(struct iommu_unit *iommu, struct iommu_ctx *ioctx)
 	free(tag, M_IOMMU);
 
 	/* Since we have a domain per each ctx, remove the domain too. */
-	error = iommu_domain_free(ioctx->domain);
+	error = iommu_domain_free(iodom);
 	if (error)
 		device_printf(iommu->dev, "Could not free a domain\n");
 }
