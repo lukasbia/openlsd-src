@@ -16,9 +16,10 @@ separate from PID 1 and the inherited FreeBSD startup implementation.
 ## Configuration
 
 Copy `/usr/local/etc/launchp.conf.sample` to
-`/usr/local/etc/launchp.conf`, then set:
+`/usr/local/etc/launchp.conf`. Set the service enable flag in `rc.conf`
+with `sysrc launchp_enable=YES`, and set these values in
+`/usr/local/etc/launchp.conf`:
 
-- `launchp_enable="YES"`
 - `launchp_user` to an existing non-root account
 - `launchp_command` to the absolute path of the installed interface
 - `launchp_args` optionally to whitespace-delimited arguments
