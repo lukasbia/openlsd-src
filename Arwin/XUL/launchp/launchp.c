@@ -24,6 +24,14 @@ extern char **environ;
 #define MANIFEST_MAX 4096
 #define DEFAULT_APPS "/Applications"
 
+static void
+reap_children(int signo)
+{
+    (void)signo;
+    while (waitpid(-1, NULL, WNOHANG) > 0)
+        ;
+}
+
 static int
 valid_id(const char *id)
 {
@@ -322,6 +330,7 @@ int
 main(int argc, char **argv)
 {
     const char *socket_path = NULL, *apps_dir = DEFAULT_APPS;
+    struct sigaction child_action;
     int i;
 
     for (i = 1; i < argc; i++) {
@@ -338,7 +347,14 @@ main(int argc, char **argv)
         fprintf(stderr, "%s: absolute socket and disk application paths required\n", argv[0]);
         return 2;
     }
-    (void)signal(SIGCHLD, SIG_IGN);
+    memset(&child_action, 0, sizeof(child_action));
+    child_action.sa_handler = reap_children;
+    child_action.sa_flags = SA_RESTART | SA_NOCLDSTOP;
+    sigemptyset(&child_action.sa_mask);
+    if (sigaction(SIGCHLD, &child_action, NULL) < 0) {
+        perror("launchp: sigaction");
+        return 1;
+    }
     if (microx_service_serve(socket_path, LAUNCHP_ENDPOINT,
         handle_request, (void *)apps_dir) < 0) {
         perror("launchp");
