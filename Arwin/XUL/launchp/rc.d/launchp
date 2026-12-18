@@ -153,6 +153,8 @@ launchp_stop()
 	esac
 	kill -TERM "$_supervisor_pid" 2>/dev/null || :
 	wait_for_pids "$_supervisor_pid"
+	_status=$?
+	[ "$_status" -eq 0 ] || return "$_status"
 	rm -f "$pidfile" "$supervisor_pidfile"
 }
 stop_cmd=launchp_stop
