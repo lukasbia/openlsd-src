@@ -178,7 +178,6 @@ launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
     if (launchp_bsd_exec(bundle_fd, executable, id, &pid) < 0)
         goto fail;
     *pid_out = pid;
-    close(exec_fd);
     close(bundle_fd);
     close(apps_fd);
     return 0;
