@@ -49,7 +49,7 @@ fi
 # Valid configuration must launch the service and reap it on shutdown.
 socket="$tmpdir/echo.sock"
 valid="$tmpdir/valid.conf"
-echo "echo 42 $socket - - $PWD/example_echo_service $socket 42" > "$valid"
+printf '%s\n' "echo 42 $socket - - $PWD/example_echo_service $socket 42 # trailing comment" > "$valid"
 chmod 600 "$valid"
 ./microx_supervisord -c "$valid" &
 supervisor=$!
