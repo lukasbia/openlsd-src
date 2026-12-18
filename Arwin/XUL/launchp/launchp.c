@@ -243,7 +243,7 @@ main(int argc, char **argv)
         return 2;
     }
     if (geteuid() == 0) {
-        fprintf(stderr, "%s: refusing to run as root\\n", argv[0]);
+        fprintf(stderr, "%s: refusing to run as root\n", argv[0]);
         return 1;
     }
     memset(&child_action, 0, sizeof(child_action));
