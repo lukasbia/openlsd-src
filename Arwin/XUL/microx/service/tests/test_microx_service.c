@@ -553,7 +553,7 @@ static int
 test_reject_writable_socket_directory(void)
 {
     char directory[] = "/tmp/microx-unsafe-XXXXXX";
-    char socket_path[128];
+    char socket_path[160];
     int result, saved;
 
     if (mkdtemp(directory) == NULL)
