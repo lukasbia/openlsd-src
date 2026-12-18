@@ -72,8 +72,13 @@ main(int argc, char **argv)
     unsigned long device_value, function_value, bar_mask_value;
     uid_t target_uid;
     gid_t target_gid;
-    char domain_text[16], bus_text[4], device_text[4];
-    char function_text[4], bar_mask_text[4];
+    char pci_fd_env[] = "IOBUS_PCI_FD=3";
+    char domain_env[32], bus_env[32], device_env[32];
+    char function_env[32], bar_mask_env[32];
+    char *driver_environment[] = {
+        pci_fd_env, domain_env, bus_env, device_env, function_env,
+        bar_mask_env, NULL
+    };
     int pci_fd, saved;
 
     if (argc < 9 ||
@@ -99,12 +104,6 @@ main(int argc, char **argv)
     }
     target_uid = (uid_t)uid_value;
     target_gid = (gid_t)gid_value;
-
-    /* Do not pass privileged launcher environment into the driver service. */
-    if (clearenv() < 0) {
-        perror("clear launcher environment");
-        return 1;
-    }
 
     pci_fd = open("/dev/pci", O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (pci_fd < 0) {
@@ -185,18 +184,19 @@ main(int argc, char **argv)
 
     /* Do not pass unrelated descriptors into the unprivileged driver. */
     closefrom(4);
-    (void)snprintf(domain_text, sizeof(domain_text), "%lu", domain_value);
-    (void)snprintf(bus_text, sizeof(bus_text), "%lu", bus_value);
-    (void)snprintf(device_text, sizeof(device_text), "%lu", device_value);
-    (void)snprintf(function_text, sizeof(function_text), "%lu", function_value);
-    (void)snprintf(bar_mask_text, sizeof(bar_mask_text), "%lu", bar_mask_value);
-    if (setenv("IOBUS_PCI_FD", "3", 1) < 0 ||
-        setenv("IOBUS_PCI_DOMAIN", domain_text, 1) < 0 ||
-        setenv("IOBUS_PCI_BUS", bus_text, 1) < 0 ||
-        setenv("IOBUS_PCI_DEVICE", device_text, 1) < 0 ||
-        setenv("IOBUS_PCI_FUNCTION", function_text, 1) < 0 ||
-        setenv("IOBUS_PCI_BAR_MASK", bar_mask_text, 1) < 0) {
-        perror("set IOBus descriptor policy environment");
+    if (snprintf(domain_env, sizeof(domain_env),
+        "IOBUS_PCI_DOMAIN=%lu", domain_value) >= (int)sizeof(domain_env) ||
+        snprintf(bus_env, sizeof(bus_env), "IOBUS_PCI_BUS=%lu",
+        bus_value) >= (int)sizeof(bus_env) ||
+        snprintf(device_env, sizeof(device_env), "IOBUS_PCI_DEVICE=%lu",
+        device_value) >= (int)sizeof(device_env) ||
+        snprintf(function_env, sizeof(function_env),
+        "IOBUS_PCI_FUNCTION=%lu", function_value) >=
+        (int)sizeof(function_env) ||
+        snprintf(bar_mask_env, sizeof(bar_mask_env),
+        "IOBUS_PCI_BAR_MASK=%lu", bar_mask_value) >=
+        (int)sizeof(bar_mask_env)) {
+        fprintf(stderr, "failed to construct driver environment\n");
         close(3);
         return 1;
     }
@@ -213,7 +213,7 @@ main(int argc, char **argv)
         return 1;
     }
 
-    execv(argv[8], &argv[8]);
+    execve(argv[8], &argv[8], driver_environment);
     perror("exec user-space driver");
     return 127;
 }
