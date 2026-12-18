@@ -1013,11 +1013,19 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
 	 * To make sure we get a span that meets the alignment we double it
 	 * and add the size to the tail.  This slightly overestimates.
 	 */
-	if (align != vm->vm_quantum_mask + 1)
-		size = (align * 2) + size;
+	if (align != vm->vm_quantum_mask + 1) {
+		if (align > ((vmem_size_t)-1 - size) / 2)
+			return (EOVERFLOW);
+		size += align * 2;
+	}
+	if (vm->vm_import_quantum == 0 ||
+	    size > (vmem_size_t)-1 - (vm->vm_import_quantum - 1))
+		return (EOVERFLOW);
 	size = roundup(size, vm->vm_import_quantum);
 
-	if (vm->vm_limit != 0 && vm->vm_limit < vm->vm_size + size)
+	if (vm->vm_limit != 0 &&
+	    (vm->vm_size >= vm->vm_limit ||
+	    size > vm->vm_limit - vm->vm_size))
 		return (ENOMEM);
 
 	bt_save(vm);
@@ -1661,8 +1669,15 @@ vmem_add(vmem_t *vm, vmem_addr_t addr, vmem_size_t size, int flags)
 
 	flags &= VMEM_FLAGS;
 
+	if (size == 0 || (size & vm->vm_quantum_mask) != 0 ||
+	    addr > (vmem_addr_t)-1 - (size - 1))
+		return (EINVAL);
+
 	VMEM_LOCK(vm);
-	error = bt_fill(vm, flags);
+	if (size > (vmem_size_t)-1 - vm->vm_size)
+		error = EOVERFLOW;
+	else
+		error = bt_fill(vm, flags);
 	if (error == 0)
 		vmem_add1(vm, addr, size, BT_TYPE_SPAN_STATIC);
 	VMEM_UNLOCK(vm);
