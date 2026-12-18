@@ -1073,6 +1073,25 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
  * it's a caller's responsibility to ensure the region is big enough
  * before calling us.
  */
+static bool
+vmem_alignup_phase(vmem_addr_t *addrp, vmem_size_t align, vmem_size_t phase)
+{
+	vmem_size_t rem, increment;
+
+	if (*addrp <= phase) {
+		*addrp = phase;
+		return (true);
+	}
+	rem = (*addrp - phase) & (align - 1);
+	if (rem == 0)
+		return (true);
+	increment = align - rem;
+	if (*addrp > (vmem_addr_t)-1 - increment)
+		return (false);
+	*addrp += increment;
+	return (true);
+}
+
 static int
 vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
     vmem_size_t phase, vmem_size_t nocross, vmem_addr_t minaddr,
@@ -1089,35 +1108,31 @@ vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
 	 * unsigned integer of the same size.
 	 */
 
-	start = bt->bt_start;
-	if (start < minaddr) {
-		start = minaddr;
-	}
+	start = MAX(bt->bt_start, minaddr);
 	end = BT_END(bt);
-	if (end > maxaddr)
+	if (maxaddr != 0 && end > maxaddr)
 		end = maxaddr;
-	if (start > end) 
+	if (start > end || !vmem_alignup_phase(&start, align, phase) ||
+	    start > end || size - 1 > end - start)
 		return (ENOMEM);
 
-	start = VMEM_ALIGNUP(start - phase, align) + phase;
-	if (start < bt->bt_start)
-		start += align;
-	if (VMEM_CROSS_P(start, start + size - 1, nocross)) {
+	if (nocross != 0 &&
+	    VMEM_CROSS_P(start, start + size - 1, nocross)) {
 		MPASS(align < nocross);
-		start = VMEM_ALIGNUP(start - phase, nocross) + phase;
+		if (!vmem_alignup_phase(&start, nocross, phase) ||
+		    start > end || size - 1 > end - start)
+			return (ENOMEM);
 	}
-	if (start <= end && end - start >= size - 1) {
-		MPASS((start & (align - 1)) == phase);
-		MPASS(!VMEM_CROSS_P(start, start + size - 1, nocross));
-		MPASS(minaddr <= start);
-		MPASS(maxaddr == 0 || start + size - 1 <= maxaddr);
-		MPASS(bt->bt_start <= start);
-		MPASS(BT_END(bt) - start >= size - 1);
-		*addrp = start;
+	MPASS((start & (align - 1)) == phase);
+	MPASS(nocross == 0 ||
+	    !VMEM_CROSS_P(start, start + size - 1, nocross));
+	MPASS(minaddr <= start);
+	MPASS(maxaddr == 0 || start + size - 1 <= maxaddr);
+	MPASS(bt->bt_start <= start);
+	MPASS(BT_END(bt) - start >= size - 1);
+	*addrp = start;
 
-		return (0);
-	}
-	return (ENOMEM);
+	return (0);
 }
 
 /*
