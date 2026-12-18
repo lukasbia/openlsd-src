@@ -73,6 +73,7 @@ if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
 fi
 
 apply_environment || exit 78
+unset launchp_env
 
 # Arguments are deliberately whitespace-delimited; never evaluate shell code.
 set -f
