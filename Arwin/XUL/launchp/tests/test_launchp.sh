@@ -56,6 +56,23 @@ while [ ! -f "$TMP/started" ]; do
     sleep 0.05
 done
 
+# Binary NUL bytes must not truncate the manifest and hide trailing data.
+rm -f "$TMP/started"
+printf 'Executable=bin/smoke\\0Executable=bin/smoke\\n' > "$TMP/Applications/Smoke.app/launch.conf"
+if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/null 2>&1; then
+    echo "NUL-containing manifest unexpectedly accepted" >&2
+    exit 1
+fi
+[ ! -e "$TMP/started" ] || { echo "NUL manifest launched application" >&2; exit 1; }
+
+# Only a terminal CR (CRLF) is valid; an embedded CR cannot hide a suffix.
+printf 'Executable=bin/smoke\\rhidden\\n' > "$TMP/Applications/Smoke.app/launch.conf"
+if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/null 2>&1; then
+    echo "malformed CR manifest unexpectedly accepted" >&2
+    exit 1
+fi
+[ ! -e "$TMP/started" ] || { echo "malformed CR manifest launched application" >&2; exit 1; }
+
 if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Missing >/dev/null 2>&1; then
     echo "missing application unexpectedly launched" >&2
     exit 1
