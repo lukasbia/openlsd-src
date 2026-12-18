@@ -750,7 +750,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
         }
     }
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < count && !failed; i++) {
         if (start_child(&specs[i], &states[i]) < 0) {
             failure_errno = errno;
             states[i].disabled = 1;
