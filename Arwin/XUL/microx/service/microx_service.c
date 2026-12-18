@@ -69,10 +69,10 @@ static int
 validate_socket_parent(const char *path)
 {
     const char *slash;
-    char *parent;
+    char *parent, *component, *saveptr = NULL;
     size_t length;
     struct stat st;
-    int fd, saved;
+    int fd, next, saved, absolute;
 
     slash = strrchr(path, '/');
     if (slash == NULL) {
@@ -89,30 +89,52 @@ validate_socket_parent(const char *path)
     }
     if (parent == NULL)
         return -1;
-    fd = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    saved = errno;
-    free(parent);
+
+    absolute = parent[0] == '/';
+    fd = open(absolute ? "/" : ".",
+        O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (fd < 0) {
-        errno = saved;
-        return -1;
-    }
-    if (fstat(fd, &st) < 0) {
         saved = errno;
-        close(fd);
+        free(parent);
         errno = saved;
         return -1;
     }
+
+    component = strtok_r(parent, "/", &saveptr);
+    while (component != NULL) {
+        if (strcmp(component, ".") != 0 && component[0] != '\0') {
+            next = openat(fd, component,
+                O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+            if (next < 0)
+                goto fail;
+            if (fstat(next, &st) < 0) {
+                saved = errno;
+                close(next);
+                errno = saved;
+                goto fail;
+            }
+            if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
+                !((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)) {
+                close(next);
+                errno = EACCES;
+                goto fail;
+            }
+            close(fd);
+            fd = next;
+        }
+        component = strtok_r(NULL, "/", &saveptr);
+    }
+
     close(fd);
-    if (!S_ISDIR(st.st_mode)) {
-        errno = ENOTDIR;
-        return -1;
-    }
-    if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0 &&
-        !((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)) {
-        errno = EACCES;
-        return -1;
-    }
+    free(parent);
     return 0;
+
+fail:
+    saved = errno;
+    close(fd);
+    free(parent);
+    errno = saved;
+    return -1;
 }
 
 static void
