@@ -152,6 +152,29 @@ fail:
  * directories such as /tmp are the deliberate shared-directory exception.
  */
 static int
+valid_absolute_socket_path(const char *path)
+{
+    const char *component, *end;
+
+    if (path == NULL || path[0] != '/' || path[1] == '\0')
+        return 0;
+    component = path + 1;
+    for (;;) {
+        end = strchr(component, '/');
+        if (end == NULL)
+            end = component + strlen(component);
+        if (end == component ||
+            (end - component == 1 && component[0] == '.') ||
+            (end - component == 2 && component[0] == '.' &&
+            component[1] == '.'))
+            return 0;
+        if (*end == '\0')
+            return 1;
+        component = end + 1;
+    }
+}
+
+static int
 validate_service_socket_parent(const struct microx_service_spec *spec)
 {
     const char *slash;
@@ -865,7 +888,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
         size_t j;
         if (!specs[i].name || specs[i].name[0] == '\0' ||
             !specs[i].program || specs[i].program[0] == '\0' ||
-            !specs[i].socket_path || specs[i].socket_path[0] != '/' ||
+            !valid_absolute_socket_path(specs[i].socket_path) ||
             strlen(specs[i].socket_path) >= sizeof(((struct sockaddr_un *)0)->sun_path) ||
             specs[i].endpoint == 0) {
             failure_errno = EINVAL; failed = 1; break;
