@@ -5,6 +5,7 @@
  * OpenLSD modification notice: this is an OpenLSD test addition to the
  * modified FreeBSD-derived source tree; it is not upstream FreeBSD.
  */
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "microx_service.h"
 #include <errno.h>
