@@ -2453,8 +2453,13 @@ again:
 			tpindex = pindex;
 			depth = 0;
 			do {
-				tpindex +=
+				vm_pindex_t backing_offset;
+
+				backing_offset =
 				    OFF_TO_IDX(tobject->backing_object_offset);
+				if (backing_offset > (vm_pindex_t)-1 - tpindex)
+					goto next_page;
+				tpindex += backing_offset;
 				tobject = tobject->backing_object;
 				KASSERT(tobject != NULL,
 				    ("vm_object_unwire: missing page"));
