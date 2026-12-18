@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/syslog.h>
 #include <sys/uio.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
@@ -753,6 +754,8 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     for (i = 0; i < count && !failed; i++) {
         if (start_child(&specs[i], &states[i]) < 0) {
             failure_errno = errno;
+            syslog(LOG_ERR, "MicroX service %s could not start: %s",
+                specs[i].name, strerror(failure_errno));
             states[i].disabled = 1;
         }
     }
@@ -773,11 +776,16 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
                 if (specs[i].max_restarts &&
                     states[i].restarts >= specs[i].max_restarts) {
                     /* Exhaust this service alone; peers keep running. */
+                    syslog(LOG_ERR,
+                        "MicroX service %s disabled after %u restarts",
+                        specs[i].name, states[i].restarts);
                     states[i].disabled = 1;
                     continue;
                 }
                 if (start_child(&specs[i], &states[i]) < 0) {
                     failure_errno = errno;
+                    syslog(LOG_ERR, "MicroX service %s restart failed: %s",
+                        specs[i].name, strerror(failure_errno));
                     states[i].disabled = 1;
                     continue;
                 }
