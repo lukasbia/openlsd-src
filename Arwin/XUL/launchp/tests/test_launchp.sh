@@ -22,10 +22,16 @@ EOF
 cat > "$TMP/smoke.c" <<'EOF'
 #include <fcntl.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 #include <unistd.h>
 int main(void) {
     const char *path = getenv("LAUNCHP_TEST_MARKER");
-    int fd;
+    int fd, status;
+    pid_t child = fork();
+    if (child < 0) return 4;
+    if (child == 0) _exit(0);
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0) return 5;
     if (path == NULL) return 2;
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) return 3;
