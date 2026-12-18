@@ -22,9 +22,16 @@ Copy `/usr/local/etc/launchp.conf.sample` to
 - `launchp_user` to an existing non-root account
 - `launchp_command` to the absolute path of the installed interface
 - `launchp_args` optionally to whitespace-delimited arguments
+- `launchp_env` optionally to environment assignments for the display session
 
-The service is disabled by default. An unset or invalid executable fails
-without preventing the rest of the boot sequence from completing.
+For graphical sessions, configure the display server's required variables (for
+example `DISPLAY` and `XAUTHORITY` for X11, or `XDG_RUNTIME_DIR` and
+`WAYLAND_DISPLAY` for Wayland). The rc subsystem applies `launchp_env` before
+starting the supervisor, so these values are inherited by the interface.
+
+The configuration file must be root-owned and not group/world writable. The
+service is disabled by default. An unset or invalid executable fails without
+preventing the rest of the boot sequence from completing.
 
 ## Scope and integration
 
