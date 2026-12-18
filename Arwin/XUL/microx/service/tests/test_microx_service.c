@@ -268,7 +268,7 @@ test_exec_failure_isolation(const char *self)
 {
     char failed_path[100], stable_path[100];
     char executable[PATH_MAX];
-    char *stable_argv[4];
+    char *stable_argv[5];
     struct microx_service_spec specs[2];
     pid_t supervisor;
     int status;
@@ -286,6 +286,7 @@ test_exec_failure_isolation(const char *self)
     stable_argv[1] = "--serve-echo";
     stable_argv[2] = stable_path;
     stable_argv[3] = "93";
+    stable_argv[4] = NULL;
     memset(specs, 0, sizeof(specs));
     specs[0].name = "missing-executable";
     specs[0].socket_path = failed_path;
