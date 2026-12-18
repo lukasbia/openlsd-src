@@ -1834,7 +1834,9 @@ smmu_domain_free(device_t dev, struct iommu_domain *iodom)
 
 	domain = (struct smmu_domain *)iodom;
 
+	IOMMU_LOCK(iodom->iommu);
 	LIST_REMOVE(domain, next);
+	IOMMU_UNLOCK(iodom->iommu);
 
 	cd = domain->cd;
 
