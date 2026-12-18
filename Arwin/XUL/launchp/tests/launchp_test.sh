@@ -65,12 +65,12 @@ LAUNCHP_TEST_OUTPUT="$TESTDIR/output" \
 LAUNCHP_TEST_ENV_OUTPUT="$TESTDIR/env-output" \
 LAUNCHP_TEST_INTERNAL_OUTPUT="$TESTDIR/internal-output" \
 launchp_command="$TESTDIR/target" \
-launchp_args='--display :0 --safe-mode' \
+launchp_args='--display :0 --safe-mode $(id) *.txt' \
 launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
 export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment
 
 sh "$LAUNCHP" start
-printf '%s\n' '--display' ':0' '--safe-mode' > "$TESTDIR/expected"
+printf '%s\n' '--display' ':0' '--safe-mode' '$(id)' '*.txt' > "$TESTDIR/expected"
 cmp "$TESTDIR/expected" "$TESTDIR/output" || fail "arguments were not forwarded intact"
 printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
 cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
