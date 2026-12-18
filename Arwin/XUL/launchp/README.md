@@ -37,10 +37,9 @@ assumptions. They are not interface-specific components.
 
 This service starts an installed interface executable; it does not provide a
 window server, compositor, desktop shell, display driver, or login manager.
-Run the portable command-contract check with `sh tests/launchp_test.sh` from
-this directory.
 Those components must be implemented and installed separately before a
-graphical session can be launched.
+graphical session can be launched. Run the portable command-contract check
+with `sh tests/launchp_test.sh` from this directory.
 
 ## Licensing
 
