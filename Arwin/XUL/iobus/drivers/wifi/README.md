@@ -7,7 +7,9 @@ chipset-specific backends.
 
 - `IOWifi7090Driver.c` and `.h` provide vendor-family recognition, the
   synchronized backend registry, device descriptors, and attach/detach/
-  suspend/resume dispatch.
+  suspend/resume dispatch. Suspend/resume transitions are tracked, packet
+  operations are blocked while suspended, and detach preserves the backend
+  instance if stopping active hardware fails so the bus frontend can retry.
 - `IOWifi7090PCIDriver.c` and `IOWifi7090USBDriver.c` enumerate supported
   devices and delegate exact chipset matching and hardware operations.
 - Chipset backends adapt existing device engines to the I/O Bus attach and
