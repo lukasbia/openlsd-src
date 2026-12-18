@@ -347,7 +347,13 @@ iommu_get_ctx(struct iommu_unit *iommu, device_t requester,
 	IOMMU_LOCK(iommu);
 	ioctx = IOMMU_CTX_LOOKUP(iommu->dev, requester);
 	if (ioctx != NULL) {
-		ioctx->refs++;
+		/* Disabled contexts retain one permanent reference.  The
+		 * disabled-path caller drops any additional lookup reference.
+		 * Active busdma tags share the root tag and must not acquire
+		 * references that have no matching tag-destroy operation.
+		 */
+		if ((ioctx->flags & IOMMU_CTX_DISABLED) != 0)
+			ioctx->refs++;
 		IOMMU_UNLOCK(iommu);
 		sx_xunlock(&iommu_ctx_sx);
 		return (ioctx);
