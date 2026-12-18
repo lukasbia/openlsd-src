@@ -17,8 +17,9 @@ launch.conf contains exactly one executable declaration:
     Executable=bin/notes
 
 The identifier Notes resolves to Notes.app. Identifiers accept letters,
-digits, dot, underscore and hyphen only. The manifest is data, not a script.
-The executable path must be relative to the bundle. Absolute paths, parent
+digits, dot, underscore and hyphen only. The manifest is data, not a script. It is limited to 4095 bytes, rejects embedded
+NUL and malformed carriage returns, and accepts LF or CRLF line endings. The
+executable path must be relative to the bundle. Absolute paths, parent
 traversal, symlinks, writable-by-group/world files, and non-regular or
 non-executable targets are rejected. Requests cannot supply commands or
 arguments; there is no shell invocation.
@@ -37,7 +38,9 @@ launchp.sock path. The request contains only an application ID; executable
 paths and arbitrary command arguments are never accepted.
 
 The daemon runs applications as its own user and must not be run as root.
-The socket is per-user and MicroX authenticates peer credentials.
+The socket is per-user and MicroX authenticates peer credentials. The daemon
+reaps exited application processes without leaving SIGCHLD ignored in launched
+applications, so applications retain normal child-process wait semantics.
 
 Build in the FreeBSD/OpenLSD source environment from Arwin/XUL/launchp.
 This is an OpenLSD addition, not a replacement for BSD init/rc.
