@@ -3828,6 +3828,11 @@ vm_map_sync(
 	 * objects as we go.
 	 */
 	for (entry = first_entry; entry->start < end;) {
+		if (entry->offset > (vm_ooffset_t)-1 -
+		    (start - entry->start)) {
+			vm_map_unlock_read(map);
+			return (KERN_INVALID_ARGUMENT);
+		}
 		offset = entry->offset + (start - entry->start);
 		size = (end <= entry->end ? end : entry->end) - start;
 		if ((entry->eflags & MAP_ENTRY_IS_SUB_MAP) != 0) {
@@ -3837,7 +3842,14 @@ vm_map_sync(
 
 			smap = entry->object.sub_map;
 			vm_map_lock_read(smap);
-			(void) vm_map_lookup_entry(smap, offset, &tentry);
+			if (!vm_map_lookup_entry(smap, offset, &tentry) ||
+			    offset < tentry->start || offset >= tentry->end ||
+			    tentry->offset > (vm_ooffset_t)-1 -
+			    (offset - tentry->start)) {
+				vm_map_unlock_read(smap);
+				vm_map_unlock_read(map);
+				return (KERN_INVALID_ADDRESS);
+			}
 			tsize = tentry->end - offset;
 			if (tsize < size)
 				size = tsize;
