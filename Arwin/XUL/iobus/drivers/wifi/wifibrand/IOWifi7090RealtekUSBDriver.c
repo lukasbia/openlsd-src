@@ -57,13 +57,12 @@ iowifi7090_realtek_usb_attach(struct IOWifi7090Instance *instance,
 	return (error);
 }
 
-static void
+static int
 iowifi7090_realtek_usb_detach(struct IOWifi7090Instance *instance,
     void *context)
 {
 	(void)instance;
-	if (context != NULL)
-		(void)rtwn_usb_iowifi_detach((device_t)context);
+	return (context == NULL ? 0 : rtwn_usb_iowifi_detach((device_t)context));
 }
 
 static int
