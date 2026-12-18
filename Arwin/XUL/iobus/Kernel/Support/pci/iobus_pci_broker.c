@@ -12,6 +12,7 @@
 #define _WITH_GETLINE
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <sys/capsicum.h>
 #include <sys/pciio.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -35,6 +36,8 @@
 struct broker_context {
     int pci_fd;
 };
+
+static cap_ioctl_t broker_ioctls[] = { PCIOCGETCONF, PCIOCREAD };
 
 static int
 parse_decimal(const char *text, unsigned long maximum, unsigned long *value)
@@ -158,13 +161,11 @@ remove_stale_socket(const char *path)
 static int
 drop_to_service_identity(uid_t uid, gid_t gid)
 {
-    gid_t groups[1] = { gid };
-
     if (geteuid() != 0) {
         errno = EPERM;
         return -1;
     }
-    if (setgroups(1, groups) < 0 || setgid(gid) < 0 || setuid(uid) < 0)
+    if (setgroups(0, NULL) < 0 || setgid(gid) < 0 || setuid(uid) < 0)
         return -1;
     if (getuid() != uid || geteuid() != uid ||
         getgid() != gid || getegid() != gid) {
@@ -316,6 +317,27 @@ main(int argc, char **argv)
         perror("/dev/pci is not a character device");
         close(context.pci_fd);
         return 1;
+    }
+    /*
+     * Restrict the retained descriptor itself, not just the broker request
+     * handler. A compromised broker must not gain raw writes, BAR leases,
+     * mappings, or other PCI ioctls through its privileged open descriptor.
+     */
+    {
+        cap_rights_t rights;
+
+        if (cap_ioctls_limit(context.pci_fd, broker_ioctls,
+            sizeof(broker_ioctls) / sizeof(broker_ioctls[0])) < 0) {
+            perror("limit /dev/pci ioctl set");
+            close(context.pci_fd);
+            return 1;
+        }
+        cap_rights_init(&rights, CAP_IOCTL);
+        if (cap_rights_limit(context.pci_fd, &rights) < 0) {
+            perror("limit /dev/pci descriptor rights");
+            close(context.pci_fd);
+            return 1;
+        }
     }
     /*
      * The privileged descriptor stays private to this process. After dropping
