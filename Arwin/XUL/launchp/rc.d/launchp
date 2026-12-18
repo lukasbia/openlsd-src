@@ -65,7 +65,7 @@ launchp_load_config()
 		unset __launchp_rc_enable
 	fi
 
-	: ${launchp_user:=""}
+	: ${launchp_session_user:=""}
 	: ${launchp_command:=""}
 	: ${launchp_args:=""}
 	: ${launchp_environment:=""}
@@ -73,7 +73,7 @@ launchp_load_config()
 	# Keep rc.subr's special environment hook disabled; launchp validates its own values.
 	unset launchp_env
 
-	command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
+	command_args="-P $pidfile -u $launchp_session_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
 	export launchp_command launchp_args launchp_environment
 	return 0
 }
@@ -90,25 +90,25 @@ esac
 
 launchp_prestart()
 {
-	if [ -z "$launchp_user" ]; then
-		echo "launchp: set launchp_user to an existing non-root account" >&2
+	if [ -z "$launchp_session_user" ]; then
+		echo "launchp: set launchp_session_user to an existing non-root account" >&2
 		return 1
 	fi
-	case $launchp_user in
+	case $launchp_session_user in
 	[!A-Za-z_]*|*[!A-Za-z0-9._-]*)
 		echo "launchp: invalid account name" >&2
 		return 1
 		;;
 	esac
-	case $launchp_user in
+	case $launchp_session_user in
 	*[!0-9]*) ;;
 	*)
 		echo "launchp: account must be specified by login name, not numeric UID" >&2
 		return 1
 		;;
 	esac
-	launchp_uid=$(id -u "$launchp_user" 2>/dev/null) || {
-		echo "launchp: unknown account: $launchp_user" >&2
+	launchp_uid=$(id -u "$launchp_session_user" 2>/dev/null) || {
+		echo "launchp: unknown account: $launchp_session_user" >&2
 		return 1
 	}
 	case $launchp_uid in
