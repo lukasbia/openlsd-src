@@ -598,58 +598,145 @@ struct child_state {
 };
 
 static void
-close_inherited_fds(void)
+close_inherited_fds_except(int keep_fd)
 {
 #if defined(__linux__) && defined(SYS_close_range)
-    if (syscall(SYS_close_range, 3U, ~0U, 0U) == 0)
+    int first_ok = keep_fd == 3 ||
+        syscall(SYS_close_range, 3U, (unsigned)keep_fd - 1U, 0U) == 0;
+    int second_ok = syscall(SYS_close_range, (unsigned)keep_fd + 1U,
+        ~0U, 0U) == 0;
+
+    if (first_ok && second_ok)
         return;
 #endif
     {
         long maxfd = sysconf(_SC_OPEN_MAX);
         long fd;
+
         if (maxfd < 0 || maxfd > 1048576)
             maxfd = 1048576;
         for (fd = 3; fd < maxfd; fd++)
-            (void)close((int)fd);
+            if (fd != keep_fd)
+                (void)close((int)fd);
+    }
+}
+
+static void
+report_exec_error(int fd, int error)
+{
+    const unsigned char *p = (const unsigned char *)&error;
+    size_t left = sizeof(error);
+
+    while (left != 0) {
+        ssize_t n = write(fd, p, left);
+
+        if (n > 0) {
+            p += n;
+            left -= (size_t)n;
+        } else if (n < 0 && errno == EINTR) {
+            continue;
+        } else {
+            break;
+        }
     }
 }
 
 static int
 start_child(const struct microx_service_spec *spec, struct child_state *state)
 {
-    pid_t pid = fork();
-    if (pid < 0) return -1;
+    int error_pipe[2], flags, child_error = 0;
+    size_t received = 0;
+    pid_t pid;
+
+    if (pipe(error_pipe) < 0)
+        return -1;
+    flags = fcntl(error_pipe[0], F_GETFD);
+    if (flags < 0 || fcntl(error_pipe[0], F_SETFD, flags | FD_CLOEXEC) < 0)
+        goto pipe_fail;
+    flags = fcntl(error_pipe[1], F_GETFD);
+    if (flags < 0 || fcntl(error_pipe[1], F_SETFD, flags | FD_CLOEXEC) < 0)
+        goto pipe_fail;
+
+    pid = fork();
+    if (pid < 0)
+        goto pipe_fail;
     if (pid == 0) {
         char *const fallback[] = { (char *)spec->program, NULL };
-        if (setpgid(0, 0) < 0)
+
+        (void)close(error_pipe[0]);
+        if (setpgid(0, 0) < 0) {
+            report_exec_error(error_pipe[1], errno);
             _exit(126);
-        close_inherited_fds();
+        }
+        close_inherited_fds_except(error_pipe[1]);
         if (spec->drop_privileges) {
             /* Do not carry any supplementary group membership into a service. */
             if (setgroups(0, NULL) < 0 ||
-                setgid(spec->run_gid) < 0 || setuid(spec->run_uid) < 0)
+                setgid(spec->run_gid) < 0 || setuid(spec->run_uid) < 0) {
+                report_exec_error(error_pipe[1], errno);
                 _exit(126);
+            }
             if (getuid() != spec->run_uid || geteuid() != spec->run_uid ||
-                getgid() != spec->run_gid || getegid() != spec->run_gid)
+                getgid() != spec->run_gid || getegid() != spec->run_gid) {
+                report_exec_error(error_pipe[1], EPERM);
                 _exit(126);
+            }
         }
         execv(spec->program, spec->argv ? spec->argv : fallback);
+        report_exec_error(error_pipe[1], errno);
         _exit(127);
     }
-    /*
-     * Put the child and all of its descendants in a dedicated process group.
-     * The child also calls setpgid() to close the fork/exec race.
-     */
+
+    (void)close(error_pipe[1]);
     if (setpgid(pid, pid) < 0 && errno != EACCES && errno != ESRCH) {
         int saved = errno;
+
         (void)kill(pid, SIGKILL);
         while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+        (void)close(error_pipe[0]);
         errno = saved;
+        return -1;
+    }
+    while (received < sizeof(child_error)) {
+        ssize_t n = read(error_pipe[0],
+            (unsigned char *)&child_error + received,
+            sizeof(child_error) - received);
+
+        if (n > 0) {
+            received += (size_t)n;
+        } else if (n == 0) {
+            break;
+        } else if (errno != EINTR) {
+            int saved = errno;
+
+            (void)kill(-pid, SIGKILL);
+            while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+            (void)close(error_pipe[0]);
+            errno = saved;
+            return -1;
+        }
+    }
+    (void)close(error_pipe[0]);
+    if (received != 0) {
+        int saved = received == sizeof(child_error) ? child_error : EPROTO;
+
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+        errno = saved > 0 ? saved : EIO;
         return -1;
     }
     state->pid = pid;
     state->pgid = pid;
     return 0;
+
+pipe_fail:
+    {
+        int saved = errno;
+
+        (void)close(error_pipe[0]);
+        (void)close(error_pipe[1]);
+        errno = saved;
+        return -1;
+    }
 }
 
 static void
