@@ -1148,6 +1148,7 @@ static int
 vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 {
 	vmem_size_t avail;
+	int error, permanent_error;
 
 	VMEM_ASSERT_LOCKED(vm);
 
@@ -1156,15 +1157,11 @@ vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 	 * imported region.  It is up to the user to specify the
 	 * import quantum such that it can satisfy any allocation.
 	 */
-	{
-		int error;
-
-		error = vmem_import(vm, size, align, flags);
-		if (error == 0)
-			return (1);
-		if (vm->vm_importfn != NULL && error != ENOMEM)
-			return (-error);
-	}
+	error = vmem_import(vm, size, align, flags);
+	if (error == 0)
+		return (1);
+	permanent_error = vm->vm_importfn != NULL && error != ENOMEM ?
+	    error : 0;
 
 	/*
 	 * Try to free some space from the quantum cache or reclaim
@@ -1186,6 +1183,8 @@ vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 		if (vm->vm_size - vm->vm_inuse > avail)
 			return (1);
 	}
+	if (permanent_error != 0)
+		return (-permanent_error);
 	if ((flags & M_NOWAIT) != 0)
 		return (0);
 	bt_save(vm);
