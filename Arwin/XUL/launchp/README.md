@@ -1,0 +1,45 @@
+# launchp
+
+`launchp` is the OpenLSD user-interface launch service. It is deliberately
+separate from PID 1 and the inherited FreeBSD startup implementation.
+
+## Startup flow
+
+1. The existing init process performs its normal single-user/multi-user state
+   transitions and invokes the existing `/etc/rc` startup sequence.
+2. The rc ordering system starts `launchp` after the `LOGIN` dependency.
+3. The rc service validates the configured account and absolute executable.
+4. The launcher replaces itself with the configured interface process. The
+   service runs it as an unprivileged account and tracks it with a pidfile.
+
+## Configuration
+
+Copy `/usr/local/etc/launchp.conf.sample` to
+`/usr/local/etc/launchp.conf`, then set:
+
+- `launchp_enable="YES"`
+- `launchp_user` to an existing non-root account
+- `launchp_command` to the absolute path of the installed interface
+- `launchp_args` optionally to whitespace-delimited arguments
+
+The service is disabled by default. An unset or invalid executable fails
+without preventing the rest of the boot sequence from completing.
+
+## Scope and integration
+
+Project-owned launchp files live in this directory. The rc service and launcher
+are installed from here by `libexec/rc/Makefile`. The existing `sbin/init`,
+`/etc/rc`, `rc.subr`, getty, and terminal configuration remain at their
+canonical upstream paths: they provide general operating-system boot and
+login infrastructure and moving them would break inherited build/install
+assumptions. They are not interface-specific components.
+
+This service starts an installed interface executable; it does not provide a
+window server, compositor, desktop shell, display driver, or login manager.
+Those components must be implemented and installed separately before a
+graphical session can be launched.
+
+## Licensing
+
+The launchp files are OpenLSD project additions. Existing FreeBSD-derived
+startup sources retain their original notices and licensing terms.
