@@ -136,6 +136,13 @@ have been implemented and tested. The PCI broker/resource work is an early
 hybrid example, but DMA and interrupt-dependent driver isolation is not yet
 complete.
 
+There is not yet a system-wide operation registry or dual-backend dispatcher.
+The existing BSD IPC primitives and `libmicrox_service` RPC are separate
+facilities; they do not automatically share operation definitions or select a
+kernel-local versus isolated route. MSG-01 in `PROJECT_TASKS.md` tracks that
+implementation. The policy above describes the target architecture, not a
+claim that the repository already uses both messaging modes throughout.
+
 ## Modification notice
 
 This document is an OpenLSD project addition to a modified FreeBSD-derived
