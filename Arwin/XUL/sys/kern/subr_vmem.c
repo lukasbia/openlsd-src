@@ -1205,7 +1205,8 @@ vmem_try_release(vmem_t *vm, struct vmem_btag *bt, const bool remfree)
 
 	prev = TAILQ_PREV(bt, vmem_seglist, bt_seglist);
 	MPASS(prev != NULL);
-	MPASS(prev->bt_type != BT_TYPE_FREE);
+	if (prev->bt_type == BT_TYPE_FREE)
+		return (0);
 
 	if (prev->bt_type == BT_TYPE_SPAN && prev->bt_size == bt->bt_size) {
 		vmem_addr_t spanaddr;
