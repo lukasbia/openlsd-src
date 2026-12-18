@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 extern char **environ;
 
@@ -144,6 +145,13 @@ open_executable(int bundle_fd, const char *path)
                 O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
             if (child < 0)
                 goto fail;
+            if (fstat(child, &st) < 0 ||
+                (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+                int saved = errno ? errno : EPERM;
+                close(child);
+                errno = saved;
+                goto fail;
+            }
             close(dirfd);
             dirfd = child;
         } else {
@@ -178,6 +186,8 @@ launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
     char bundle_name[APP_ID_MAX + 5], executable[PATH_MAX];
     char *child_argv[2];
     int apps_fd = -1, bundle_fd = -1, exec_fd = -1, saved;
+    int exec_pipe[2], pipe_flags, exec_error = 0;
+    ssize_t pipe_read;
     struct stat st;
     pid_t pid;
 
@@ -197,8 +207,9 @@ launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
         O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
     if (bundle_fd < 0)
         goto fail;
-    if (fstat(bundle_fd, &st) < 0 || !S_ISDIR(st.st_mode)) {
-        errno = ENOTDIR;
+    if (fstat(bundle_fd, &st) < 0 || !S_ISDIR(st.st_mode) ||
+        (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+        errno = EPERM;
         goto fail;
     }
     if (read_manifest(bundle_fd, executable, sizeof(executable)) < 0)
@@ -207,15 +218,44 @@ launch_app(const char *apps_dir, const char *id, pid_t *pid_out)
     if (exec_fd < 0)
         goto fail;
 
-    pid = fork();
-    if (pid < 0)
+    if (pipe(exec_pipe) < 0)
         goto fail;
+    pipe_flags = fcntl(exec_pipe[1], F_GETFD);
+    if (pipe_flags < 0 ||
+        fcntl(exec_pipe[1], F_SETFD, pipe_flags | FD_CLOEXEC) < 0) {
+        close(exec_pipe[0]);
+        close(exec_pipe[1]);
+        goto fail;
+    }
+    pid = fork();
+    if (pid < 0) {
+        close(exec_pipe[0]);
+        close(exec_pipe[1]);
+        goto fail;
+    }
     if (pid == 0) {
+        int child_error;
+        close(exec_pipe[0]);
         (void)setsid();
         child_argv[0] = (char *)id;
         child_argv[1] = NULL;
         (void)fexecve(exec_fd, child_argv, environ);
+        child_error = errno;
+        (void)write(exec_pipe[1], &child_error, sizeof(child_error));
         _exit(127);
+    }
+    close(exec_pipe[1]);
+    do {
+        pipe_read = read(exec_pipe[0], &exec_error, sizeof(exec_error));
+    } while (pipe_read < 0 && errno == EINTR);
+    close(exec_pipe[0]);
+    if (pipe_read != 0) {
+        if (pipe_read > 0)
+            errno = exec_error > 0 ? exec_error : EIO;
+        saved = errno;
+        (void)waitpid(pid, NULL, 0);
+        errno = saved;
+        goto fail;
     }
     *pid_out = pid;
     close(exec_fd);
