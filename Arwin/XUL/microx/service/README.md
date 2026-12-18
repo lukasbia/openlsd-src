@@ -18,7 +18,7 @@ building the library, runner, echo example, and tests:
 - On FreeBSD, `make libiobus_pci_resource.a` builds the PCI BAR lease client library.
 - On FreeBSD, `make iobus_pci_driver_exec` builds the privileged descriptor-handoff launcher.
 - `make test` builds and runs transport, restart-limit, configuration,
-fault-injection, and IOBus PCI protocol tests. The fault-injection test kills
+fault-injection, mutual peer-UID rejection, and IOBus PCI protocol tests. The fault-injection test kills
 one service process and checks that its peer and supervisor remain responsive
 while the failed service is restarted and the surviving worker process is
 terminated.
