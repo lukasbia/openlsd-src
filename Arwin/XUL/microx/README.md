@@ -45,6 +45,49 @@ in those components can still corrupt the kernel or panic the machine.
 Wrapping kernel C functions in messages does not provide isolation; migration
 requires replacing an in-kernel implementation with a defined RPC contract.
 
+## Hybrid execution policy
+
+OpenLSD uses a hybrid kernel architecture. IPC and in-kernel execution are
+both first-class options; neither is mandatory for every subsystem. Choose the
+least complex boundary that meets the subsystem's safety, latency, and hardware
+requirements.
+
+- Keep trusted, performance-critical, tightly coupled mechanisms in kernel
+  space when their invariants require privileged execution or when IPC would
+  add unacceptable latency. Examples include scheduling, context switching,
+  interrupt entry/exit, core VM/page-table operations, low-level locking, and
+  boot-critical paths.
+- Prefer a separate user process communicating through MicroX IPC for
+  complex or less-trusted code whose failure should not corrupt the kernel.
+  Examples include parsers, protocol/control daemons, device firmware loaders,
+  policy engines, and drivers only when their DMA, interrupt, and resource
+  interfaces are safely mediated.
+- Use a hybrid split when a fast privileged data path is needed but complex
+  policy, parsing, management, or recovery can run out of process. Keep the
+  narrow privileged mechanism in the kernel and send bounded requests/events
+  to the user-space component.
+- Do not move code to IPC merely to make it look microkernel-like. Do not keep
+  unsafe code in the kernel merely to avoid refactoring. Measure hot paths and
+  define the trust boundary before moving code.
+
+Every IPC boundary must have a versioned contract, strict message and resource
+bounds, caller authorization, explicit ownership/lifetime rules, timeout and
+cancellation behavior, and a defined failure/restart policy. Validate all
+inputs again in the privileged kernel endpoint; a user-space broker is not a
+security boundary if the kernel trusts its requests blindly. Never expose raw
+physical memory, unrestricted DMA, arbitrary kernel pointers, or unrestricted
+device register access to a service.
+
+Migration is incremental: preserve the existing monolithic implementation
+until the replacement IPC path is complete and tested, then switch one
+subsystem at a time. Keep a safe fallback where practical. A service crash must
+not take down unrelated services or the kernel. Do not claim isolation for a
+component that still executes its implementation in kernel address space.
+
+The initial placement guide is maintained in
+[HYBRID_ARCHITECTURE.md](HYBRID_ARCHITECTURE.md). It is a design policy, not
+a claim that all listed services have already been migrated.
+
 ## Compatibility boundaries
 
 The presence of BSD IPC code does not provide Mach ports or Mach message
