@@ -707,6 +707,13 @@ microx_call(const char *path, uint32_t endpoint, const void *request,
           if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &elen) < 0) goto fail;
           if (error) { errno = error; goto fail; } }
     } else if (rc < 0) goto fail;
+    /*
+     * Authenticate the server as well as the client.  The pathname and its
+     * directory permissions prevent replacement by unrelated users; peer
+     * credentials ensure a connected endpoint is owned by this service UID.
+     */
+    if (peer_is_service_user(fd) < 0)
+        goto fail;
     if (fcntl(fd, F_SETFL, flags) < 0)
         goto fail;
     id = __sync_fetch_and_add(&next_id, 1);
