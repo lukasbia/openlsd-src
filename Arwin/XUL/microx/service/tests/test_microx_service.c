@@ -263,6 +263,82 @@ test_reject_invalid_reply_status(uint16_t reply_type, uint32_t wire_status)
 }
 
 static int
+test_reject_oversized_reply(void)
+{
+    char path[100];
+    struct sockaddr_un sun;
+    unsigned char request[28];
+    unsigned char *packet;
+    char reply[8];
+    size_t reply_size = sizeof(reply);
+    size_t packet_size = 28u + MICROX_IPC_MAX_PAYLOAD + 1u;
+    int listener, status, result = -1;
+    pid_t child;
+
+    (void)snprintf(path, sizeof(path), "/tmp/microx-oversized-reply-%ld.sock",
+        (long)getpid());
+    listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (listener < 0)
+        return -1;
+    memset(&sun, 0, sizeof(sun));
+    sun.sun_family = AF_UNIX;
+    memcpy(sun.sun_path, path, strlen(path) + 1);
+    (void)unlink(path);
+    if (bind(listener, (struct sockaddr *)&sun, sizeof(sun)) < 0 ||
+        listen(listener, 1) < 0) {
+        int saved = errno;
+        close(listener);
+        errno = saved;
+        return -1;
+    }
+    child = fork();
+    if (child < 0) {
+        int saved = errno;
+        close(listener);
+        (void)unlink(path);
+        errno = saved;
+        return -1;
+    }
+    if (child == 0) {
+        int client = accept(listener, NULL, NULL);
+        ssize_t n;
+        if (client < 0)
+            _exit(2);
+        n = recv(client, request, sizeof(request), 0);
+        if (n != (ssize_t)sizeof(request))
+            _exit(2);
+        packet = calloc(1, packet_size);
+        if (packet == NULL)
+            _exit(2);
+        memcpy(packet, request, sizeof(request));
+        packet[6] = 0;
+        packet[7] = MICROX_IPC_F_REPLY;
+        packet[24] = 0;
+        packet[25] = 1;
+        packet[26] = 0;
+        packet[27] = 1;
+        memset(packet + 28, 'x', packet_size - 28);
+        if (send(client, packet, packet_size, 0) != (ssize_t)packet_size)
+            _exit(2);
+        free(packet);
+        close(client);
+        close(listener);
+        _exit(0);
+    }
+    close(listener);
+    if (microx_call(path, 13, "test", 4, reply, &reply_size, 1000) < 0 &&
+        errno == EMSGSIZE)
+        result = 0;
+    if (waitpid(child, &status, 0) < 0 || !WIFEXITED(status) ||
+        WEXITSTATUS(status) != 0)
+        result = -1;
+    (void)unlink(path);
+    if (result < 0 && errno == 0)
+        errno = EMSGSIZE;
+    return result;
+}
+
+static int
 test_reject_nonzero_request_status(const char *path)
 {
     struct sockaddr_un sun;
@@ -391,6 +467,12 @@ int main(int argc, char **argv)
     if (test_reject_invalid_reply_status(MICROX_IPC_F_REPLY, 1) < 0 ||
         test_reject_invalid_reply_status(MICROX_IPC_F_ERROR, 0) < 0) {
         perror("invalid IPC reply status was accepted");
+        kill(child, SIGTERM);
+        waitpid(child, NULL, 0);
+        return 1;
+    }
+    if (test_reject_oversized_reply() < 0) {
+        perror("oversized IPC reply was accepted");
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
         return 1;
