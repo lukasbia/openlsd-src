@@ -4627,7 +4627,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	vm_map_entry_t gap_entry, new_entry, prev_entry;
 	vm_offset_t bot, gap_bot, gap_top, stack_end, top;
 	vm_size_t init_ssize, sgp;
-	int rv;
+	int guard_pages, rv;
 
 	KASSERT((cow & MAP_STACK_AREA) != 0,
 	    ("New mapping is not a stack"));
@@ -4638,12 +4638,13 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	stack_end = addrbos + max_ssize;
 	if (!vm_map_range_valid(map, addrbos, stack_end))
 		return (KERN_INVALID_ADDRESS);
-	if (stack_guard_page < 0 ||
-	    (vm_size_t)stack_guard_page > (vm_size_t)-1 / PAGE_SIZE)
+	guard_pages = stack_guard_page;
+	if (guard_pages < 0 ||
+	    (vm_size_t)guard_pages > (vm_size_t)-1 / PAGE_SIZE)
 		return (KERN_INVALID_ARGUMENT);
 	sgp = ((curproc->p_flag2 & P2_STKGAP_DISABLE) != 0 ||
 	    (curproc->p_fctl0 & NT_FREEBSD_FCTL_STKGAP_DISABLE) != 0) ? 0 :
-	    (vm_size_t)stack_guard_page * PAGE_SIZE;
+	    (vm_size_t)guard_pages * PAGE_SIZE;
 	if (sgp >= max_ssize)
 		return (KERN_INVALID_ARGUMENT);
 
