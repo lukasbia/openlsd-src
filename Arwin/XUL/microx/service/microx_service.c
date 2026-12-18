@@ -20,7 +20,9 @@
  */
 #define _GNU_SOURCE
 #define _DEFAULT_SOURCE
+#if !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include "microx_service.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -43,6 +45,12 @@
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
+#endif
+#ifndef MSG_DONTWAIT
+#define MSG_DONTWAIT 0
+#endif
+#ifndef S_ISVTX
+#define S_ISVTX S_ISTXT
 #endif
 
 #define MX_MAGIC 0x4d585031u
