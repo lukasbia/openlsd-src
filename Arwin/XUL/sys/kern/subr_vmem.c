@@ -1055,8 +1055,9 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
 			panic("vmem_import: arena size overflows");
 		return (EOVERFLOW);
 	}
-	if (vm->vm_limit != 0 && vm->vm_size < vm->vm_limit &&
-	    size > vm->vm_limit - vm->vm_size && vm->vm_releasefn != NULL) {
+	if (vm->vm_limit != 0 && vm->vm_releasefn != NULL &&
+	    (vm->vm_size >= vm->vm_limit ||
+	    size > vm->vm_limit - vm->vm_size)) {
 		vm->vm_releasefn(vm->vm_arg, addr, size);
 		return (ENOMEM);
 	}
