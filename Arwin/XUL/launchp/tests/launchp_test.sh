@@ -1,34 +1,51 @@
 #!/bin/sh
 #
-# Basic portable checks for the launchp command-line contract.
+# Portable command-contract and argument-forwarding checks.
 
 set -eu
 
 LAUNCHP=$(dirname "$0")/../launchp
+TMPDIR_BASE=${TMPDIR:-/tmp}
+TESTDIR=$(mktemp -d "$TMPDIR_BASE/launchp-test.XXXXXX")
+trap 'rm -rf "$TESTDIR"' EXIT HUP INT TERM
+
+fail()
+{
+	echo "launchp test: $*" >&2
+	exit 1
+}
 
 if sh "$LAUNCHP" invalid >/dev/null 2>&1; then
-	echo "launchp accepted an invalid command" >&2
-	exit 1
+	fail "accepted an invalid command"
 else
 	status=$?
-	[ "$status" -eq 64 ] || {
-		echo "launchp returned $status for invalid command (expected 64)" >&2
-		exit 1
-	}
+	[ "$status" -eq 64 ] || fail "invalid command returned $status, expected 64"
 fi
 
-if sh "$LAUNCHP" start >/dev/null 2>&1; then
-	echo "launchp unexpectedly started without configuration" >&2
-	exit 1
-else
-	status=$?
-	case $status in
-	77|78) ;;
-	*)
-		echo "launchp returned unexpected status $status without configuration" >&2
-		exit 1
-		;;
-	esac
+if [ "$(id -u)" -eq 0 ]; then
+	if launchp_command=/bin/true sh "$LAUNCHP" start >/dev/null 2>&1; then
+		fail "root was allowed to start the interface"
+	else
+		status=$?
+		[ "$status" -eq 77 ] || fail "root refusal returned $status, expected 77"
+	fi
+	echo "launchp command contract: ok (root checks)"
+	exit 0
 fi
+
+cat > "$TESTDIR/target" <<'TARGET'
+#!/bin/sh
+printf '%s\n' "$@" > "$LAUNCHP_TEST_OUTPUT"
+TARGET
+chmod 755 "$TESTDIR/target"
+
+LAUNCHP_TEST_OUTPUT="$TESTDIR/output" \
+launchp_command="$TESTDIR/target" \
+launchp_args='--display :0 --safe-mode' \
+export LAUNCHP_TEST_OUTPUT launchp_command launchp_args
+
+sh "$LAUNCHP" start
+printf '%s\n' '--display' ':0' '--safe-mode' > "$TESTDIR/expected"
+cmp "$TESTDIR/expected" "$TESTDIR/output" || fail "arguments were not forwarded intact"
 
 echo "launchp command contract: ok"
