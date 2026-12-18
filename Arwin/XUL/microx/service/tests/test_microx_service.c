@@ -706,7 +706,8 @@ int main(int argc, char **argv)
             return 1;
         }
         if (probe == 0) {
-            if (setgroups(0, NULL) < 0 || setgid(1) < 0 || setuid(1) < 0)
+            if (setgroups(0, NULL) < 0 || setgid(1) < 0 ||
+                setuid(1) < 0 || access(argv[0], X_OK) < 0)
                 _exit(1);
             _exit(0);
         }
