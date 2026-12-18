@@ -62,7 +62,7 @@ main(void)
     assert(count == 2 && next == 2 && generation == 77 && !done);
     assert(result[0].vendor == 0x8086 && result[0].product == 0x1234);
     assert(strcmp(result[0].name, "iwx") == 0);
-    assert(result[0].name[4] == '\\0');
+    assert(result[0].name[4] == '\0');
     assert(result[1].vendor == 0x10ec && result[1].product == 0x8852);
 
     assert(IOBusPCIEncodeConfigValue(wire, sizeof(wire), 0xaabbccdd) == 12);
