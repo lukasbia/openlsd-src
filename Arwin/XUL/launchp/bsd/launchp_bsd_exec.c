@@ -6,6 +6,7 @@
  * Uses BSD descriptor-relative filesystem APIs and fexecve(2); no shell
  * command parsing or path lookup is performed after validation.
  */
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "launchp_bsd_exec.h"
 
