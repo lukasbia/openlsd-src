@@ -5,7 +5,7 @@
 # Enable/disable the service through rc.conf: sysrc launchp_enable=YES
 
 # Existing account that owns the interface session. UID must not be zero.
-launchp_user=""
+launchp_session_user=""
 
 # Absolute path to the installed interface/session executable.
 launchp_command=""
