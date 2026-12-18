@@ -13,6 +13,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -144,6 +146,47 @@ fail:
     (void)kill(supervisor, SIGTERM); (void)waitpid(supervisor, NULL, 0); return -1;
 }
 static int
+test_reject_truncated_packet(const char *path)
+{
+    struct sockaddr_un sun;
+    unsigned char *packet;
+    size_t packet_size = 28u + MICROX_IPC_MAX_PAYLOAD + 1u;
+    int fd, result = -1;
+
+    packet = calloc(1, packet_size);
+    if (packet == NULL)
+        return -1;
+    packet[0] = 0x4d; packet[1] = 0x58; packet[2] = 0x50; packet[3] = 0x31;
+    packet[5] = MICROX_IPC_VERSION;
+    packet[7] = MICROX_IPC_F_REQUEST;
+    packet[11] = 7;
+    packet[19] = 99;
+    packet[24] = 0; packet[25] = 1; packet[26] = 0; packet[27] = 0;
+    memset(packet + 28, 'x', packet_size - 28);
+    memset(&sun, 0, sizeof(sun));
+    sun.sun_family = AF_UNIX;
+    if (strlen(path) >= sizeof(sun.sun_path)) {
+        errno = ENAMETOOLONG;
+        goto out;
+    }
+    memcpy(sun.sun_path, path, strlen(path) + 1);
+    fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (fd < 0)
+        goto out;
+    if (connect(fd, (struct sockaddr *)&sun, sizeof(sun)) == 0 &&
+        send(fd, packet, packet_size, 0) == (ssize_t)packet_size)
+        result = 0;
+    {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+    }
+out:
+    free(packet);
+    return result;
+}
+
+static int
 test_reject_writable_socket_directory(void)
 {
     char directory[] = "/tmp/microx-unsafe-XXXXXX";
@@ -221,6 +264,20 @@ int main(int argc, char **argv)
     }
     if (microx_call(path, 7, payload, MICROX_IPC_MAX_PAYLOAD + 1u, reply, &reply_size, 500) == 0 || errno != EMSGSIZE) {
         fprintf(stderr, "oversized request was not rejected\n"); kill(child, SIGTERM); waitpid(child, NULL, 0); return 1;
+    }
+    if (test_reject_truncated_packet(path) < 0) {
+        perror("send oversized seqpacket");
+        kill(child, SIGTERM);
+        waitpid(child, NULL, 0);
+        return 1;
+    }
+    reply_size = sizeof(reply);
+    if (microx_call(path, 7, payload, sizeof(payload), reply, &reply_size, 500) < 0 ||
+        reply_size != sizeof(payload) || memcmp(reply, payload, sizeof(payload)) != 0) {
+        fprintf(stderr, "service did not recover after a truncated IPC packet\\n");
+        kill(child, SIGTERM);
+        waitpid(child, NULL, 0);
+        return 1;
     }
     {
         struct stat socket_st;
