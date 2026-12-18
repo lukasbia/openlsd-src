@@ -9,10 +9,10 @@ CPPFLAGS += -I$(MICROX_DIR)
 
 all: launchp launchpctl
 
-launchp: launchp.c $(MICROX_DIR)/microx_service.c $(MICROX_DIR)/microx_service.h
+launchp: launchp.c launchp_protocol.h $(MICROX_DIR)/microx_service.c $(MICROX_DIR)/microx_service.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) launchp.c $(MICROX_DIR)/microx_service.c -o $@
 
-launchpctl: launchpctl.c $(MICROX_DIR)/microx_service.c $(MICROX_DIR)/microx_service.h
+launchpctl: launchpctl.c launchp_protocol.h $(MICROX_DIR)/microx_service.c $(MICROX_DIR)/microx_service.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) launchpctl.c $(MICROX_DIR)/microx_service.c -o $@
 
 test: all
