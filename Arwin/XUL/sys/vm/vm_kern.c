@@ -162,8 +162,10 @@ kva_alloc(vm_size_t size)
 	TSENTER();
 	size = round_page(size);
 	if (vmem_xalloc(kernel_arena, size, 0, 0, 0, VMEM_ADDR_MIN,
-	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr))
+	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr)) {
+		TSEXIT();
 		return (0);
+	}
 	TSEXIT();
 
 	return ((void *)addr);
@@ -186,8 +188,10 @@ kva_alloc_aligned(vm_size_t size, vm_size_t align)
 	TSENTER();
 	size = round_page(size);
 	if (vmem_xalloc(kernel_arena, size, align, 0, 0, VMEM_ADDR_MIN,
-	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr))
+	    VMEM_ADDR_MAX, M_BESTFIT | M_NOWAIT, &addr)) {
+		TSEXIT();
 		return (0);
+	}
 	TSEXIT();
 
 	return ((void *)addr);
