@@ -187,6 +187,39 @@ out:
 }
 
 static int
+test_reject_nonzero_request_status(const char *path)
+{
+    struct sockaddr_un sun;
+    unsigned char packet[28] = {
+        0x4d, 0x58, 0x50, 0x31, 0x00, 0x01, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x63, 0x00, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x00
+    };
+    int fd, result = -1;
+
+    memset(&sun, 0, sizeof(sun));
+    sun.sun_family = AF_UNIX;
+    if (strlen(path) >= sizeof(sun.sun_path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(sun.sun_path, path, strlen(path) + 1);
+    fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+    if (fd < 0)
+        return -1;
+    if (connect(fd, (struct sockaddr *)&sun, sizeof(sun)) == 0 &&
+        send(fd, packet, sizeof(packet), 0) == (ssize_t)sizeof(packet))
+        result = 0;
+    {
+        int saved = errno;
+        close(fd);
+        errno = saved;
+    }
+    return result;
+}
+
+static int
 test_reject_writable_socket_directory(void)
 {
     char directory[] = "/tmp/microx-unsafe-XXXXXX";
@@ -275,6 +308,20 @@ int main(int argc, char **argv)
     if (microx_call(path, 7, payload, sizeof(payload), reply, &reply_size, 500) < 0 ||
         reply_size != sizeof(payload) || memcmp(reply, payload, sizeof(payload)) != 0) {
         fprintf(stderr, "service did not recover after a truncated IPC packet\\n");
+        kill(child, SIGTERM);
+        waitpid(child, NULL, 0);
+        return 1;
+    }
+    if (test_reject_nonzero_request_status(path) < 0) {
+        perror("send invalid request status");
+        kill(child, SIGTERM);
+        waitpid(child, NULL, 0);
+        return 1;
+    }
+    reply_size = sizeof(reply);
+    if (microx_call(path, 7, payload, sizeof(payload), reply, &reply_size, 500) < 0 ||
+        reply_size != sizeof(payload) || memcmp(reply, payload, sizeof(payload)) != 0) {
+        fprintf(stderr, "service did not recover after invalid request status\\n");
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
         return 1;
