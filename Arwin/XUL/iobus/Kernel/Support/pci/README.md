@@ -74,15 +74,18 @@ through the following OpenLSD ioctls:
 - A policy-bound descriptor may enumerate, read PCI configuration space, and
   acquire BAR leases only for its assigned BDF and allowed BAR mask. The launcher also restricts the descriptor's ioctl allowlist,
   excluding `PCIOCWRITE`, `PCIOCBARMMAP`, and unleased `PCIOCBARIO`.
-- `PCIOCUSERUNLEASE` releases one lease. Closing the final descriptor
-  reference releases all remaining leases. A file is limited to 32 leases.
-- If reset, quiescing, or rollback fails during lease setup or release,
-  the kernel keeps the device busy and retains quarantine records. Every
-  outstanding BAR lease for that function is invalidated and quarantined
-  together; allocated resource handles are retained rather than returned to
-  NewBus while hardware state is uncertain.
-  Further lease attempts for that same PCI function are rejected while the
-  quarantine record exists.
+- `PCIOCUSERUNLEASE` revokes register access before attempting reset and
+  resource release. If that operation fails, the lease remains attached to
+  the open descriptor in a non-accessible "releasing" state, and the owner may
+  retry the unlease ioctl. Closing the final descriptor reference makes one
+  final cleanup attempt. A file is limited to 32 leases.
+- If reset, quiescing, or rollback fails during lease setup, or the final
+  descriptor cleanup cannot safely release a lease, the kernel keeps the
+  device busy and retains quarantine records. Outstanding BAR leases for that
+  function are invalidated and quarantined together; allocated resource
+  handles are retained rather than returned to NewBus while hardware state
+  is uncertain. Further lease attempts for that same PCI function are
+  rejected while the quarantine record exists.
 - The read-only `hw.pci.user_lease_quarantine_count` sysctl reports how many
   quarantine records remain pinned after such failures. Records include
   retained BAR leases and devices whose reset failed during descriptor
