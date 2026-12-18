@@ -74,11 +74,12 @@ LAUNCHP_TEST_INTERNAL_OUTPUT="$TESTDIR/internal-output" \
 launchp_command="$TESTDIR/target" \
 launchp_args='--display :0 --safe-mode $(id) *.txt' \
 launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
+launchp_env='SHOULD_NOT_LEAK=1' \
 __launchp_exec_command='/tmp/should-not-leak' \
 launchp_user='should-not-leak' \
 launchp_config='/tmp/should-not-leak' \
 launchp_enable='YES' \
-export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment __launchp_exec_command launchp_user launchp_config launchp_enable
+export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment launchp_env __launchp_exec_command launchp_user launchp_config launchp_enable
 
 sh "$LAUNCHP" start
 printf '%s\n' '--display' ':0' '--safe-mode' '$(id)' '*.txt' > "$TESTDIR/expected"
