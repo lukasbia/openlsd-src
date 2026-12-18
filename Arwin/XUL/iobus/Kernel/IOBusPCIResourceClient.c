@@ -24,6 +24,19 @@ valid_width(uint32_t width)
     return width == 1 || width == 2 || width == 4 || width == 8;
 }
 
+static int
+valid_access(const struct IOBusPCIResource *resource, uint64_t offset,
+    uint32_t width)
+{
+    if (resource == NULL || resource->fd < 0 || resource->lease_id == 0 ||
+        !valid_width(width) || (offset & (width - 1)) != 0 ||
+        offset > UINT64_MAX - width || offset + width > resource->length) {
+        errno = EINVAL;
+        return 0;
+    }
+    return 1;
+}
+
 int
 IOBusPCIResourceEnumerate(int pci_fd, struct pci_conf *records,
     size_t capacity, uint32_t offset, uint32_t generation, size_t *count,
@@ -206,11 +219,8 @@ IOBusPCIResourceRead(struct IOBusPCIResource *resource,
 {
     struct pci_user_bar_io request;
 
-    if (resource == NULL || value == NULL || resource->fd < 0 ||
-        resource->lease_id == 0 || !valid_width(width)) {
-        errno = EINVAL;
+    if (value == NULL || !valid_access(resource, offset, width))
         return -1;
-    }
     memset(&request, 0, sizeof(request));
     request.pubi_lease_id = resource->lease_id;
     request.pubi_offset = offset;
@@ -228,9 +238,10 @@ IOBusPCIResourceWrite(struct IOBusPCIResource *resource,
 {
     struct pci_user_bar_io request;
 
-    if (resource == NULL || resource->fd < 0 || resource->lease_id == 0 ||
-        !valid_width(width)) {
-        errno = EINVAL;
+    if (!valid_access(resource, offset, width))
+        return -1;
+    if (width < 8 && value >= (UINT64_C(1) << (width * 8))) {
+        errno = ERANGE;
         return -1;
     }
     memset(&request, 0, sizeof(request));
