@@ -154,6 +154,11 @@ static int test_service_crash_isolation(const char *self)
     if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 ||
         wait_reply(stable_path, 9, "hello", 5, "hello", 5) < 0)
         goto fail;
+    /* Allow the supervisor to observe both initial service socket inodes. */
+    {
+        struct timespec pause = { .tv_sec = 0, .tv_nsec = 50000000L };
+        nanosleep(&pause, NULL);
+    }
     {
         unsigned attempt;
         for (attempt = 0; attempt < 100 && access(worker_path, F_OK) < 0; attempt++) {
