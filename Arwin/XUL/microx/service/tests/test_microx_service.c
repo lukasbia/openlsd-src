@@ -141,6 +141,11 @@ static int test_service_crash_isolation(const char *self)
         wait_reply(stable_path, 9, "still", 5, "still", 5) < 0 ||
         kill(supervisor, 0) < 0)
         goto fail;
+    /* Let the supervisor record the restarted service's socket inode. */
+    {
+        struct timespec pause = { .tv_sec = 0, .tv_nsec = 50000000L };
+        nanosleep(&pause, NULL);
+    }
 
     /* Exhaust the faulting service's one-restart budget. Its peer must live. */
     reply_size = sizeof(reply);
