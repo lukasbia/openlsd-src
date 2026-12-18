@@ -556,7 +556,15 @@ fail:
     saved = errno; close(fd); errno = saved; return -1;
 }
 
-struct child_state { pid_t pid; pid_t pgid; unsigned restarts; struct timespec next_start; };
+struct child_state {
+    pid_t pid;
+    pid_t pgid;
+    unsigned restarts;
+    struct timespec next_start;
+    dev_t socket_dev;
+    ino_t socket_ino;
+    int socket_bound;
+};
 
 static void
 close_inherited_fds(void)
@@ -615,13 +623,35 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
 }
 
 static void
-cleanup_service_socket(const struct microx_service_spec *spec)
+remember_service_socket(const struct microx_service_spec *spec,
+    struct child_state *state)
 {
     struct stat st;
     uid_t owner = spec->drop_privileges ? spec->run_uid : geteuid();
 
-    if (lstat(spec->socket_path, &st) == 0 && S_ISSOCK(st.st_mode) &&
-        st.st_uid == owner)
+    if (state->socket_bound || lstat(spec->socket_path, &st) < 0)
+        return;
+    if (S_ISSOCK(st.st_mode) && st.st_uid == owner) {
+        state->socket_dev = st.st_dev;
+        state->socket_ino = st.st_ino;
+        state->socket_bound = 1;
+    }
+}
+
+static void
+cleanup_service_socket(const struct microx_service_spec *spec,
+    const struct child_state *state)
+{
+    struct stat st;
+
+    /*
+     * Never remove a pathname merely because its owner matches the service
+     * UID. Only remove the exact socket inode observed while this child ran.
+     */
+    if (state->socket_bound &&
+        lstat(spec->socket_path, &st) == 0 && S_ISSOCK(st.st_mode) &&
+        st.st_uid == (spec->drop_privileges ? spec->run_uid : geteuid()) &&
+        st.st_dev == state->socket_dev && st.st_ino == state->socket_ino)
         (void)unlink(spec->socket_path);
 }
 
@@ -709,13 +739,15 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
                 states[i].restarts++;
                 continue;
             }
+            remember_service_socket(&specs[i], &states[i]);
             p = waitpid(states[i].pid, &status, WNOHANG);
             if (p == states[i].pid) {
                 /* Kill any workers left behind by a crashed service process. */
                 (void)kill(-states[i].pgid, SIGKILL);
                 states[i].pid = 0;
                 states[i].pgid = 0;
-                cleanup_service_socket(&specs[i]);
+                cleanup_service_socket(&specs[i], &states[i]);
+                states[i].socket_bound = 0;
                 states[i].next_start = now;
                 add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
@@ -750,7 +782,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             while (waitpid(states[i].pid, NULL, 0) < 0 && errno == EINTR) {}
     }
     for (i = 0; i < count; i++)
-        cleanup_service_socket(&specs[i]);
+        cleanup_service_socket(&specs[i], &states[i]);
     (void)sigaction(SIGINT, &old_int, NULL);
     (void)sigaction(SIGTERM, &old_term, NULL);
     free(states);
