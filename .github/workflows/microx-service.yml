@@ -106,18 +106,22 @@ jobs:
             stat -f '%u %g %#p' /var/run
             touch /var/run/launchp-permission-test
             rm -f /var/run/launchp-permission-test
-            rm -f /tmp/launchp-test-marker /var/run/launchp.pid
+            rm -f /tmp/launchp-test-marker /var/run/launchp.pid /var/run/launchp.supervisor.pid
             timeout 15 sh /etc/rc.d/launchp start
             sleep 1
             test ! -e /var/run/launchp.pid
+            test ! -e /var/run/launchp.supervisor.pid
             test ! -e /tmp/launchp-test-marker
             timeout 15 sh /etc/rc.d/launchp onestart
             i=0
             while [ ! -f /tmp/launchp-test-marker ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
             test -f /tmp/launchp-test-marker
+            test -s /var/run/launchp.pid
+            test -s /var/run/launchp.supervisor.pid
             test "$(cat /tmp/launchp-test-marker)" = "$(id -u launchptest)"
             timeout -k 5 20 sh /etc/rc.d/launchp onestop
             i=0
             while [ -e /tmp/launchp-test-marker ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
             test ! -e /tmp/launchp-test-marker
             test ! -e /var/run/launchp.pid
+            test ! -e /var/run/launchp.supervisor.pid
