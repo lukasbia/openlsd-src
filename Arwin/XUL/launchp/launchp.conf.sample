@@ -11,11 +11,12 @@ launchp_user=""
 # Absolute path to the installed interface/session executable.
 launchp_command=""
 
-# Optional whitespace-delimited arguments. Shell expressions are not evaluated.
+# Optional whitespace-delimited arguments; launcher passes the resulting text literally.
+# This file is sourced as shell by rc.d and must contain only trusted root-authored settings.
 launchp_args=""
 
 # Optional whitespace-delimited NAME=VALUE assignments for graphical sessions.
-# Values cannot contain whitespace; shell expressions are never evaluated.
+# Values cannot contain whitespace; launcher exports them literally. The rc config is shell-sourced.
 # Reserved names (PATH, IFS, ENV, BASH_ENV, and launchp internals) are rejected.
 # launchp_environment="DISPLAY=:0 XAUTHORITY=/home/USER/.Xauthority"
 # launchp_environment="XDG_RUNTIME_DIR=/var/run/user/1001 WAYLAND_DISPLAY=wayland-0"
