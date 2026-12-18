@@ -1023,10 +1023,13 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
 		return (EOVERFLOW);
 	size = roundup(size, vm->vm_import_quantum);
 
-	if (vm->vm_limit != 0 &&
-	    (vm->vm_size >= vm->vm_limit ||
-	    size > vm->vm_limit - vm->vm_size))
-		return (ENOMEM);
+	if (vm->vm_limit != 0) {
+		if (size > vm->vm_limit)
+			return (EFBIG);
+		if (vm->vm_size >= vm->vm_limit ||
+		    size > vm->vm_limit - vm->vm_size)
+			return (ENOMEM);
+	}
 
 	bt_save(vm);
 	VMEM_UNLOCK(vm);
@@ -1151,8 +1154,15 @@ vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 	 * imported region.  It is up to the user to specify the
 	 * import quantum such that it can satisfy any allocation.
 	 */
-	if (vmem_import(vm, size, align, flags) == 0)
-		return (1);
+	{
+		int error;
+
+		error = vmem_import(vm, size, align, flags);
+		if (error == 0)
+			return (1);
+		if (vm->vm_importfn != NULL && error != ENOMEM)
+			return (-error);
+	}
 
 	/*
 	 * Try to free some space from the quantum cache or reclaim
@@ -1294,8 +1304,15 @@ retry:
 	 * Attempt to bring additional resources into the arena.  If that fails
 	 * and M_WAITOK is specified, sleep waiting for resources to be freed.
 	 */
-	if (error == ENOMEM && vmem_try_fetch(vm, size, align, flags))
-		goto retry;
+	if (error == ENOMEM) {
+		int fetch_error;
+
+		fetch_error = vmem_try_fetch(vm, size, align, flags);
+		if (fetch_error > 0)
+			goto retry;
+		if (fetch_error < 0)
+			error = -fetch_error;
+	}
 
 out:
 	VMEM_UNLOCK(vm);
@@ -1583,14 +1600,19 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 		 * arena.  If all else fails, we will sleep waiting for
 		 * resources to be freed.
 		 */
-		if (!vmem_try_fetch(vm, size, align, flags)) {
-			error = ENOMEM;
-			break;
+		{
+			int fetch_error;
+
+			fetch_error = vmem_try_fetch(vm, size, align, flags);
+			if (fetch_error <= 0) {
+				error = fetch_error < 0 ? -fetch_error : ENOMEM;
+				break;
+			}
 		}
 	}
 out:
 	VMEM_UNLOCK(vm);
-	if (error != 0 && (flags & M_NOWAIT) == 0)
+	if (error == ENOMEM && (flags & M_NOWAIT) == 0)
 		panic("failed to allocate waiting allocation\n");
 
 	return (error);
