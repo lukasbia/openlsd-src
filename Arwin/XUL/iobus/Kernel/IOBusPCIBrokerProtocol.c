@@ -202,6 +202,7 @@ IOBusPCIDecodeEnumeration(const void *buffer, size_t size,
 {
     const uint8_t *p = buffer;
     uint32_t n, flags;
+    struct iobus_pci_device decoded[IOBUS_PCI_MAX_PAGE];
     size_t i, required;
 
     if (p == NULL || count == NULL || next_offset == NULL ||
@@ -230,7 +231,7 @@ IOBusPCIDecodeEnumeration(const void *buffer, size_t size,
     for (i = 0; i < n; i++) {
         const uint8_t *e = p + IOBUS_PCI_REPLY_HEADER_SIZE +
             i * IOBUS_PCI_DEVICE_WIRE_SIZE;
-        struct iobus_pci_device *d = &devices[i];
+        struct iobus_pci_device *d = &decoded[i];
 
         if (get32(e) > 65535u || e[5] > 31u || e[6] > 7u) {
             errno = EPROTO;
@@ -254,6 +255,8 @@ IOBusPCIDecodeEnumeration(const void *buffer, size_t size,
         memcpy(d->name, e + 24, 16);
         d->name[16] = '\0';
     }
+    if (n != 0)
+        memcpy(devices, decoded, (size_t)n * sizeof(decoded[0]));
     *count = n;
     *next_offset = get32(p + 8);
     *generation = get32(p + 12);
