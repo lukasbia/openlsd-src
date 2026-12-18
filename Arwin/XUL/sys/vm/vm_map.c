@@ -1852,9 +1852,9 @@ vm_map_insert(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
  *
  *	The map must be locked, and leaves it so.
  *
- *	Returns: starting address if sufficient space, vm_map_max(map) if the
- *	request exceeds the map's entire range, or vm_map_max(map)-length+1 if
- *	insufficient space remains.
+ *	Returns: starting address if sufficient space, vm_map_max(map) for an
+ *	empty request or one exceeding the map's range, or vm_map_max(map)-length+1
+ *	if insufficient space remains.
  */
 vm_offset_t
 vm_map_findspace(vm_map_t map, vm_offset_t start, vm_size_t length)
