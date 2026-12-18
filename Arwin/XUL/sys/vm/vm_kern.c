@@ -441,6 +441,9 @@ kmem_alloc_contig_domainset(struct domainset *ds, vm_size_t size, int flags,
 
 	start_segind = -1;
 
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
+
 	if (vm_domainset_iter_policy_init(&di, ds, &domain, &flags))
 		return (NULL);
 
@@ -542,6 +545,9 @@ kmem_malloc_domainset(struct domainset *ds, vm_size_t size, int flags)
 	struct vm_domainset_iter di;
 	void *addr;
 	int domain;
+
+	if (size == 0 || size > (vm_size_t)-1 - PAGE_MASK)
+		return (NULL);
 
 	if (vm_domainset_iter_policy_init(&di, ds, &domain, &flags) != 0)
 		return (NULL);
