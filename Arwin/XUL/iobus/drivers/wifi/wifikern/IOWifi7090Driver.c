@@ -362,9 +362,9 @@ IOWifi7090Detach(struct IOWifi7090Instance *instance)
 		return (0);
 
 	/*
-	 * Never free backend state while the device may still be running.
-	 * Keep the instance and backend reference alive so the frontend can
-	 * retry detach after a transient hardware-stop failure.
+	 * Never free backend state while the device may still be running or
+	 * chipset teardown is incomplete. Keep the instance and backend reference
+	 * alive so the frontend can retry any failed teardown stage.
 	 */
 	/*
 	 * A bus detach may arrive while the device is suspended.  Stop() is
