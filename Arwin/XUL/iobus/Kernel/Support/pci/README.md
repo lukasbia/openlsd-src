@@ -119,9 +119,13 @@ The user-space library `IOBusPCIResourceClient.h/.c` provides
 `IOBusPCIResourceEnumerate()`, `IOBusPCIResourceReadConfig()`, and
 `IOBusPCIResourceOpenFD()`. It duplicates the inherited descriptor and
 acquires a kernel BAR lease. The duplicate shares the same per-open kernel
-lease set. Explicit close releases the lease; if the driver crashes, the
-inherited descriptor and all duplicates close, causing the kernel's cdev
-private-data destructor to reset and release every remaining lease.
+lease set. BAR read/write helpers reject unaligned or out-of-range accesses
+before issuing an ioctl; writes also reject values that do not fit the
+requested width. The kernel repeats all bounds, alignment, lease, and
+permission checks and remains the security boundary. Explicit close releases
+the lease; if the driver crashes, the inherited descriptor and all duplicates
+close, causing the kernel's cdev private-data destructor to reset and release
+every remaining lease.
 
 Build `iobus_pci_driver_exec` and `libiobus_pci_resource.a` with the
 FreeBSD MicroX service Makefile. Do not grant the driver direct `/dev/pci`
