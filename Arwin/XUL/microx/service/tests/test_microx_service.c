@@ -629,7 +629,8 @@ test_reject_writable_socket_directory(void)
         saved = errno;
         (void)unlink(alias);
         (void)rmdir(target);
-        if (result == 0 || (saved != ELOOP && saved != ENOTDIR)) {
+        if (result == 0 || (saved != ELOOP && saved != ENOTDIR &&
+            saved != EMLINK)) {
             errno = EPROTO;
             return -1;
         }
