@@ -850,7 +850,11 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
     while (!supervisor_stop && !failed) {
         int any_active = 0;
 
-        (void)clock_gettime(CLOCK_MONOTONIC, &now);
+        if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) {
+            failure_errno = errno;
+            failed = 1;
+            break;
+        }
         for (i = 0; i < count; i++) {
             pid_t p;
 
