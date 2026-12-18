@@ -172,8 +172,9 @@ smmu_fdt_attach(device_t dev)
 	err = iommu_register(iommu);
 	if (err) {
 		device_printf(dev, "Failed to register SMMU.\n");
-		return (ENXIO);
+		goto error;
 	}
+	sc->iommu_registered = true;
 
 	OF_device_register_xref(sc->xref, dev);
 
