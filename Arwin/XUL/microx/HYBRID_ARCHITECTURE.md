@@ -28,6 +28,44 @@ and maintainability.
 This table is guidance, not an assertion that each user-space service or
 kernel interface already exists.
 
+## System-wide messaging policy
+
+All project-owned cross-subsystem service boundaries use versioned message
+operations. A local function call may implement work inside one declared
+component, but it does not replace the message contract between components.
+Each operation has one declared transport policy; callers cannot choose a
+weaker route at runtime.
+
+| Mode | Dispatch | Use when | Isolation |
+| --- | --- | --- | --- |
+| Kernel-local fast | Typed in-kernel dispatch; bounded messages, with deferred work queued only when needed | The handler is small, trusted, safe to keep in shared kernel space, and measured latency makes an IPC hop too costly | None. The handler shares kernel privilege and address space; a fault can panic or corrupt the kernel |
+| Isolated IPC | Validated endpoint request/reply to a supervised user process | Code is complex, parses untrusted data, changes often, or needs independent restart and fault containment | Process boundary, subject to kernel validation, authorization, and resource mediation |
+| Split hybrid | Kernel-local bounded data path plus IPC for policy, parsing, configuration, or recovery | Fast privileged operations must continue while complex decisions remain outside the kernel | Only the out-of-process part is fault-isolated; the kernel part remains trusted |
+
+Use kernel-local mode only when all three conditions hold: the handler is
+simple and trusted, it can safely run with kernel privilege, and profiling
+shows that an IPC hop materially harms a required fast path. If any condition
+fails, use isolated IPC or a split design. "Safe" means suitable for the
+kernel's trusted computing base, not merely that the handler usually works.
+Kernel-local dispatch is messaging for interface consistency and speed; it is
+not IPC and must never be described as fault isolation.
+
+The operation definition is independent of transport. It specifies a stable
+operation ID and version, fixed-width fields, byte order, maximum sizes,
+authorization, ownership/lifetime, deadlines, cancellation, and error results.
+The kernel-local backend uses typed bounded structures; the IPC backend uses a
+validated wire representation and explicit buffer grants where sharing is
+required. Both enforce the same operation semantics and privilege checks.
+Endpoints and route names are identifiers, not capabilities.
+
+Transport selection is part of the service/interface definition, reviewed with
+the subsystem's threat model and performance data. An IPC failure must not
+silently retry through a more privileged kernel-local handler. Any migration
+fallback is explicit, temporary, and controlled by system policy, never by an
+untrusted caller. Messages from user processes remain untrusted even when they
+target a kernel-local operation.
+
+
 ## Execution models
 
 ### Kernel-resident (monolithic)
@@ -97,6 +135,13 @@ areas remains kernel-resident until a concrete replacement and integration
 have been implemented and tested. The PCI broker/resource work is an early
 hybrid example, but DMA and interrupt-dependent driver isolation is not yet
 complete.
+
+There is not yet a system-wide operation registry or dual-backend dispatcher.
+The existing BSD IPC primitives and `libmicrox_service` RPC are separate
+facilities; they do not automatically share operation definitions or select a
+kernel-local versus isolated route. MSG-01 records the policy; MSG-02 and
+MSG-03 in `PROJECT_TASKS.md` track implementation and system-wide migration. The policy above describes the target architecture, not a
+claim that the repository already uses both messaging modes throughout.
 
 ## Modification notice
 

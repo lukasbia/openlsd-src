@@ -224,7 +224,9 @@ handle_request(uint32_t endpoint, uint64_t request_id, const void *request,
 int
 main(int argc, char **argv)
 {
-    const char *socket_path = NULL, *apps_dir = DEFAULT_APPS;
+    const char *socket_path = NULL;
+    char default_apps[] = DEFAULT_APPS;
+    char *apps_dir = default_apps;
     struct sigaction child_action;
     int i;
 
@@ -255,7 +257,7 @@ main(int argc, char **argv)
         return 1;
     }
     if (microx_service_serve(socket_path, LAUNCHP_ENDPOINT,
-        handle_request, (void *)apps_dir) < 0) {
+        handle_request, apps_dir) < 0) {
         perror("launchp");
         return 1;
     }

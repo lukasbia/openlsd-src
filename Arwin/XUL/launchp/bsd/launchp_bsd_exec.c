@@ -174,7 +174,7 @@ launchp_bsd_exec(int bundle_fd, const char *relative_path,
             _exit(127);
         }
         (void)setsid();
-        child_argv[0] = (char *)app_id;
+        child_argv[0] = (char *)(uintptr_t)app_id;
         child_argv[1] = NULL;
         fexecve(exec_fd, child_argv, environ);
         child_error = errno;

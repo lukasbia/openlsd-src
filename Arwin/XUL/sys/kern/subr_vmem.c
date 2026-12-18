@@ -280,7 +280,6 @@ static LIST_HEAD(, vmem) vmem_list = LIST_HEAD_INITIALIZER(vmem_list);
 #define	VMEM_ASSERT_LOCKED(vm)	pthread_mutex_isowned_np(&vm->vm_lock)
 #endif	/* _KERNEL */
 
-#define	VMEM_ALIGNUP(addr, align)	(-(-(addr) & -(align)))
 
 #define	VMEM_CROSS_P(addr1, addr2, boundary) \
 	((((addr1) ^ (addr2)) & -(boundary)) != 0)
@@ -929,7 +928,9 @@ vmem_add1(vmem_t *vm, vmem_addr_t addr, vmem_size_t size, int type)
 		 */
 		btprev = TAILQ_LAST(&vm->vm_seglist, vmem_seglist);
 		if ((!bt_isbusy(btprev) && !bt_isfree(btprev)) ||
-		    btprev->bt_start + btprev->bt_size != addr)
+		    (btprev->bt_size > (vmem_size_t)-1 - btprev->bt_start ||
+		    btprev->bt_size > (vmem_size_t)-1 - size ||
+		    btprev->bt_start + btprev->bt_size != addr))
 			btprev = NULL;
 	} else {
 		btprev = NULL;
@@ -1013,12 +1014,23 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
 	 * To make sure we get a span that meets the alignment we double it
 	 * and add the size to the tail.  This slightly overestimates.
 	 */
-	if (align != vm->vm_quantum_mask + 1)
-		size = (align * 2) + size;
+	if (align != vm->vm_quantum_mask + 1) {
+		if (align > ((vmem_size_t)-1 - size) / 2)
+			return (EOVERFLOW);
+		size += align * 2;
+	}
+	if (vm->vm_import_quantum == 0 ||
+	    size > (vmem_size_t)-1 - (vm->vm_import_quantum - 1))
+		return (EOVERFLOW);
 	size = roundup(size, vm->vm_import_quantum);
 
-	if (vm->vm_limit != 0 && vm->vm_limit < vm->vm_size + size)
-		return (ENOMEM);
+	if (vm->vm_limit != 0) {
+		if (size > vm->vm_limit)
+			return (EFBIG);
+		if (vm->vm_size >= vm->vm_limit ||
+		    size > vm->vm_limit - vm->vm_size)
+			return (ENOMEM);
+	}
 
 	bt_save(vm);
 	VMEM_UNLOCK(vm);
@@ -1027,6 +1039,27 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
 	bt_restore(vm);
 	if (error)
 		return (ENOMEM);
+
+	if (addr > (vmem_addr_t)-1 - (size - 1)) {
+		if (vm->vm_releasefn != NULL)
+			vm->vm_releasefn(vm->vm_arg, addr, size);
+		else
+			panic("vmem_import: imported address range overflows");
+		return (EOVERFLOW);
+	}
+	if (size > (vmem_size_t)-1 - vm->vm_size) {
+		if (vm->vm_releasefn != NULL)
+			vm->vm_releasefn(vm->vm_arg, addr, size);
+		else
+			panic("vmem_import: arena size overflows");
+		return (EOVERFLOW);
+	}
+	if (vm->vm_limit != 0 && vm->vm_releasefn != NULL &&
+	    (vm->vm_size >= vm->vm_limit ||
+	    size > vm->vm_limit - vm->vm_size)) {
+		vm->vm_releasefn(vm->vm_arg, addr, size);
+		return (ENOMEM);
+	}
 
 	vmem_add1(vm, addr, size, BT_TYPE_SPAN);
 
@@ -1039,6 +1072,25 @@ vmem_import(vmem_t *vm, vmem_size_t size, vmem_size_t align, int flags)
  * it's a caller's responsibility to ensure the region is big enough
  * before calling us.
  */
+static bool
+vmem_alignup_phase(vmem_addr_t *addrp, vmem_size_t align, vmem_size_t phase)
+{
+	vmem_size_t rem, increment;
+
+	if (*addrp <= phase) {
+		*addrp = phase;
+		return (true);
+	}
+	rem = (*addrp - phase) & (align - 1);
+	if (rem == 0)
+		return (true);
+	increment = align - rem;
+	if (*addrp > (vmem_addr_t)-1 - increment)
+		return (false);
+	*addrp += increment;
+	return (true);
+}
+
 static int
 vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
     vmem_size_t phase, vmem_size_t nocross, vmem_addr_t minaddr,
@@ -1055,35 +1107,33 @@ vmem_fit(const bt_t *bt, vmem_size_t size, vmem_size_t align,
 	 * unsigned integer of the same size.
 	 */
 
-	start = bt->bt_start;
-	if (start < minaddr) {
-		start = minaddr;
-	}
+	start = MAX(bt->bt_start, minaddr);
 	end = BT_END(bt);
-	if (end > maxaddr)
+	if (maxaddr != 0 && end > maxaddr)
 		end = maxaddr;
-	if (start > end) 
+	if (start > end || !vmem_alignup_phase(&start, align, phase) ||
+	    start > end || size - 1 > end - start)
 		return (ENOMEM);
 
-	start = VMEM_ALIGNUP(start - phase, align) + phase;
-	if (start < bt->bt_start)
-		start += align;
-	if (VMEM_CROSS_P(start, start + size - 1, nocross)) {
-		MPASS(align < nocross);
-		start = VMEM_ALIGNUP(start - phase, nocross) + phase;
+	if (nocross != 0 &&
+	    VMEM_CROSS_P(start, start + size - 1, nocross)) {
+		if (align >= nocross || start == (vmem_addr_t)-1)
+			return (ENOMEM);
+		start++;
+		if (!vmem_alignup_phase(&start, nocross, phase) ||
+		    start > end || size - 1 > end - start)
+			return (ENOMEM);
 	}
-	if (start <= end && end - start >= size - 1) {
-		MPASS((start & (align - 1)) == phase);
-		MPASS(!VMEM_CROSS_P(start, start + size - 1, nocross));
-		MPASS(minaddr <= start);
-		MPASS(maxaddr == 0 || start + size - 1 <= maxaddr);
-		MPASS(bt->bt_start <= start);
-		MPASS(BT_END(bt) - start >= size - 1);
-		*addrp = start;
+	MPASS((start & (align - 1)) == phase);
+	MPASS(nocross == 0 ||
+	    !VMEM_CROSS_P(start, start + size - 1, nocross));
+	MPASS(minaddr <= start);
+	MPASS(maxaddr == 0 || start + size - 1 <= maxaddr);
+	MPASS(bt->bt_start <= start);
+	MPASS(BT_END(bt) - start >= size - 1);
+	*addrp = start;
 
-		return (0);
-	}
-	return (ENOMEM);
+	return (0);
 }
 
 /*
@@ -1135,6 +1185,7 @@ static int
 vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 {
 	vmem_size_t avail;
+	int error, permanent_error;
 
 	VMEM_ASSERT_LOCKED(vm);
 
@@ -1143,8 +1194,11 @@ vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 	 * imported region.  It is up to the user to specify the
 	 * import quantum such that it can satisfy any allocation.
 	 */
-	if (vmem_import(vm, size, align, flags) == 0)
+	error = vmem_import(vm, size, align, flags);
+	if (error == 0)
 		return (1);
+	permanent_error = vm->vm_importfn != NULL && error != ENOMEM ?
+	    error : 0;
 
 	/*
 	 * Try to free some space from the quantum cache or reclaim
@@ -1166,6 +1220,8 @@ vmem_try_fetch(vmem_t *vm, const vmem_size_t size, vmem_size_t align, int flags)
 		if (vm->vm_size - vm->vm_inuse > avail)
 			return (1);
 	}
+	if (permanent_error != 0)
+		return (-permanent_error);
 	if ((flags & M_NOWAIT) != 0)
 		return (0);
 	bt_save(vm);
@@ -1186,7 +1242,8 @@ vmem_try_release(vmem_t *vm, struct vmem_btag *bt, const bool remfree)
 
 	prev = TAILQ_PREV(bt, vmem_seglist, bt_seglist);
 	MPASS(prev != NULL);
-	MPASS(prev->bt_type != BT_TYPE_FREE);
+	if (prev->bt_type == BT_TYPE_FREE)
+		return (0);
 
 	if (prev->bt_type == BT_TYPE_SPAN && prev->bt_size == bt->bt_size) {
 		vmem_addr_t spanaddr;
@@ -1250,6 +1307,8 @@ retry:
 	if ((next = TAILQ_NEXT(cursor, bt_seglist)) != NULL &&
 	    (prev = TAILQ_PREV(cursor, vmem_seglist, bt_seglist)) != NULL &&
 	    next->bt_type == BT_TYPE_FREE && prev->bt_type == BT_TYPE_FREE &&
+	    prev->bt_size <= (vmem_size_t)-1 - prev->bt_start &&
+	    next->bt_size <= (vmem_size_t)-1 - prev->bt_size &&
 	    prev->bt_start + prev->bt_size == next->bt_start) {
 		prev->bt_size += next->bt_size;
 		bt_remfree(vm, next);
@@ -1273,7 +1332,7 @@ retry:
 	 */
 	if (error == 0) {
 		TAILQ_REMOVE(&vm->vm_seglist, cursor, bt_seglist);
-		for (; bt != NULL && bt->bt_start < *addrp + size;
+		for (; bt != NULL && bt->bt_start <= *addrp + (size - 1);
 		    bt = TAILQ_NEXT(bt, bt_seglist))
 			;
 		if (bt != NULL)
@@ -1286,8 +1345,15 @@ retry:
 	 * Attempt to bring additional resources into the arena.  If that fails
 	 * and M_WAITOK is specified, sleep waiting for resources to be freed.
 	 */
-	if (error == ENOMEM && vmem_try_fetch(vm, size, align, flags))
-		goto retry;
+	if (error == ENOMEM) {
+		int fetch_error;
+
+		fetch_error = vmem_try_fetch(vm, size, align, flags);
+		if (fetch_error > 0)
+			goto retry;
+		if (fetch_error < 0)
+			error = -fetch_error;
+	}
 
 out:
 	VMEM_UNLOCK(vm);
@@ -1429,8 +1495,12 @@ vmem_destroy(vmem_t *vm)
 vmem_size_t
 vmem_roundup_size(vmem_t *vm, vmem_size_t size)
 {
+	vmem_size_t mask;
 
-	return (size + vm->vm_quantum_mask) & ~vm->vm_quantum_mask;
+	mask = vm->vm_quantum_mask;
+	if (size > (vmem_size_t)-1 - mask)
+		return (0);
+	return ((size + mask) & ~mask);
 }
 
 /*
@@ -1442,6 +1512,10 @@ vmem_alloc(vmem_t *vm, vmem_size_t size, int flags, vmem_addr_t *addrp)
 	const int strat __unused = flags & VMEM_FITMASK;
 
 	flags &= VMEM_FLAGS;
+	if (size == 0) {
+		*addrp = 0;
+		return (EINVAL);
+	}
 	MPASS(size > 0);
 	MPASS(strat == M_BESTFIT || strat == M_FIRSTFIT || strat == M_NEXTFIT);
 	if ((flags & M_NOWAIT) == 0)
@@ -1484,6 +1558,27 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 
 	flags &= VMEM_FLAGS;
 	strat = flags & VMEM_FITMASK;
+	if (size0 == 0 || size == 0) {
+		*addrp = 0;
+		return (EINVAL);
+	}
+	*addrp = 0;
+	if ((strat != M_BESTFIT && strat != M_FIRSTFIT &&
+	    strat != M_NEXTFIT) ||
+	    (flags & (M_NOWAIT|M_WAITOK)) == (M_NOWAIT|M_WAITOK) ||
+	    (align & vm->vm_quantum_mask) != 0 ||
+	    (align & (align - 1)) != 0 ||
+	    (phase & vm->vm_quantum_mask) != 0 ||
+	    (nocross & vm->vm_quantum_mask) != 0 ||
+	    (nocross & (nocross - 1)) != 0 ||
+	    (align == 0 ? phase != 0 : phase >= align) ||
+	    (nocross != 0 && nocross < size) || minaddr > maxaddr ||
+	    phase > (vmem_size_t)-1 - (size - 1) ||
+	    (nocross != 0 &&
+	    VMEM_CROSS_P(phase, phase + size - 1, nocross)) ||
+	    (strat == M_NEXTFIT &&
+	    (minaddr != VMEM_ADDR_MIN || maxaddr != VMEM_ADDR_MAX)))
+		return (EINVAL);
 	MPASS(size0 > 0);
 	MPASS(size > 0);
 	MPASS(strat == M_BESTFIT || strat == M_FIRSTFIT || strat == M_NEXTFIT);
@@ -1504,13 +1599,12 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 
 	if (align == 0)
 		align = vm->vm_quantum_mask + 1;
-	*addrp = 0;
 
 	/*
 	 * Next-fit allocations don't use the freelists.
 	 */
 	if (strat == M_NEXTFIT)
-		return (vmem_xalloc_nextfit(vm, size0, align, phase, nocross,
+		return (vmem_xalloc_nextfit(vm, size, align, phase, nocross,
 		    flags, addrp));
 
 	end = &vm->vm_freelist[VMEM_MAXORDER];
@@ -1563,14 +1657,19 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 		 * arena.  If all else fails, we will sleep waiting for
 		 * resources to be freed.
 		 */
-		if (!vmem_try_fetch(vm, size, align, flags)) {
-			error = ENOMEM;
-			break;
+		{
+			int fetch_error;
+
+			fetch_error = vmem_try_fetch(vm, size, align, flags);
+			if (fetch_error <= 0) {
+				error = fetch_error < 0 ? -fetch_error : ENOMEM;
+				break;
+			}
 		}
 	}
 out:
 	VMEM_UNLOCK(vm);
-	if (error != 0 && (flags & M_NOWAIT) == 0)
+	if (error == ENOMEM && (flags & M_NOWAIT) == 0)
 		panic("failed to allocate waiting allocation\n");
 
 	return (error);
@@ -1582,6 +1681,8 @@ out:
 void
 vmem_free(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 {
+	if (size == 0)
+		return;
 	MPASS(size > 0);
 
 #ifdef _KERNEL
@@ -1597,11 +1698,13 @@ vmem_free(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 }
 
 void
-vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size __unused)
+vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size)
 {
 	bt_t *bt;
 	bt_t *t;
 
+	if (size == 0 || vmem_roundup_size(vm, size) == 0)
+		return;
 	MPASS(size > 0);
 
 	VMEM_LOCK(vm);
@@ -1616,14 +1719,16 @@ vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size __unused)
 
 	/* coalesce */
 	t = TAILQ_NEXT(bt, bt_seglist);
-	if (t != NULL && t->bt_type == BT_TYPE_FREE) {
+	if (t != NULL && t->bt_type == BT_TYPE_FREE &&
+	    t->bt_size <= (vmem_size_t)-1 - bt->bt_size) {
 		MPASS(BT_END(bt) < t->bt_start);	/* YYY */
 		bt->bt_size += t->bt_size;
 		bt_remfree(vm, t);
 		bt_remseg(vm, t);
 	}
 	t = TAILQ_PREV(bt, vmem_seglist, bt_seglist);
-	if (t != NULL && t->bt_type == BT_TYPE_FREE) {
+	if (t != NULL && t->bt_type == BT_TYPE_FREE &&
+	    t->bt_size <= (vmem_size_t)-1 - bt->bt_size) {
 		MPASS(BT_END(t) < bt->bt_start);	/* YYY */
 		bt->bt_size += t->bt_size;
 		bt->bt_start = t->bt_start;
@@ -1649,8 +1754,15 @@ vmem_add(vmem_t *vm, vmem_addr_t addr, vmem_size_t size, int flags)
 
 	flags &= VMEM_FLAGS;
 
+	if (size == 0 || (size & vm->vm_quantum_mask) != 0 ||
+	    addr > (vmem_addr_t)-1 - (size - 1))
+		return (EINVAL);
+
 	VMEM_LOCK(vm);
-	error = bt_fill(vm, flags);
+	if (size > (vmem_size_t)-1 - vm->vm_size)
+		error = EOVERFLOW;
+	else
+		error = bt_fill(vm, flags);
 	if (error == 0)
 		vmem_add1(vm, addr, size, BT_TYPE_SPAN_STATIC);
 	VMEM_UNLOCK(vm);

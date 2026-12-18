@@ -1600,6 +1600,10 @@ vm_map_insert1(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 	 */
 	if (start == end || !vm_map_range_valid(map, start, end))
 		return (KERN_INVALID_ADDRESS);
+	if (map->size > (vm_size_t)-1 - (end - start))
+		return (KERN_NO_SPACE);
+	if (object != NULL && offset > (vm_ooffset_t)-1 - (end - start))
+		return (KERN_INVALID_ARGUMENT);
 
 	if ((map->flags & MAP_WXORX) != 0 && (prot & (VM_PROT_WRITE |
 	    VM_PROT_EXECUTE)) == (VM_PROT_WRITE | VM_PROT_EXECUTE))
@@ -1749,6 +1753,9 @@ vm_map_insert1(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 		 * account for it.  object may be NULL.
 		 */
 		object = prev_entry->object.vm_object;
+		if (prev_entry->offset > (vm_ooffset_t)-1 -
+		    (prev_entry->end - prev_entry->start))
+			return (KERN_INVALID_ARGUMENT);
 		offset = prev_entry->offset +
 		    (prev_entry->end - prev_entry->start);
 		vm_object_reference(object);
@@ -1845,8 +1852,9 @@ vm_map_insert(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
  *
  *	The map must be locked, and leaves it so.
  *
- *	Returns: starting address if sufficient space,
- *		 vm_map_max(map)-length+1 if insufficient space.
+ *	Returns: starting address if sufficient space, vm_map_max(map) for an
+ *	empty request or one exceeding the map's range, or vm_map_max(map)-length+1
+ *	if insufficient space remains.
  */
 vm_offset_t
 vm_map_findspace(vm_map_t map, vm_offset_t start, vm_size_t length)
@@ -1861,6 +1869,9 @@ vm_map_findspace(vm_map_t map, vm_offset_t start, vm_size_t length)
 	 * Request must fit within min/max VM address and must avoid
 	 * address wrap.
 	 */
+	if (length == 0 ||
+	    length > vm_map_max(map) - vm_map_min(map))
+		return (vm_map_max(map));
 	start = MAX(start, vm_map_min(map));
 	if (start >= vm_map_max(map) || length > vm_map_max(map) - start)
 		return (vm_map_max(map) - length + 1);
@@ -1946,6 +1957,8 @@ vm_map_fixed(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 	vm_offset_t end;
 	int result;
 
+	if (length == 0 || length > (vm_offset_t)-1 - start)
+		return (KERN_INVALID_ADDRESS);
 	end = start + length;
 	KASSERT((cow & MAP_STACK_AREA) == 0 || object == NULL,
 	    ("vm_map_fixed: non-NULL backing object for stack"));
@@ -2053,8 +2066,10 @@ vm_map_alignspace(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 		if (aligned_addr < free_addr)
 			return (KERN_NO_SPACE);
 		*addr = vm_map_findspace(map, aligned_addr, length);
-		if (*addr + length > vm_map_max(map) ||
-		    (max_addr != 0 && *addr + length > max_addr))
+		if (*addr > vm_map_max(map) ||
+		    length > vm_map_max(map) - *addr ||
+		    (max_addr != 0 && (*addr > max_addr ||
+		    length > max_addr - *addr)))
 			return (KERN_NO_SPACE);
 		free_addr = *addr;
 		if (free_addr == aligned_addr) {
@@ -2073,9 +2088,13 @@ vm_map_find_aligned(vm_map_t map, vm_offset_t *addr, vm_size_t length,
     vm_offset_t max_addr, vm_offset_t alignment)
 {
 	/* XXXKIB ASLR eh ? */
+	if (length == 0)
+		return (KERN_INVALID_ADDRESS);
 	*addr = vm_map_findspace(map, *addr, length);
-	if (*addr + length > vm_map_max(map) ||
-	    (max_addr != 0 && *addr + length > max_addr))
+	if (*addr > vm_map_max(map) ||
+	    length > vm_map_max(map) - *addr ||
+	    (max_addr != 0 && (*addr > max_addr ||
+	    length > max_addr - *addr)))
 		return (KERN_NO_SPACE);
 	return (vm_map_alignspace(map, NULL, 0, addr, length, max_addr,
 	    alignment));
@@ -2112,9 +2131,12 @@ vm_map_find_locked(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
     vm_prot_t prot, vm_prot_t max, int cow)
 {
 	vm_offset_t alignment, curr_min_addr, min_addr;
+	vm_size_t search_length;
 	int gap, pidx, rv, try;
 	bool cluster, en_aslr, update_anon;
 
+	if (length == 0)
+		return (KERN_INVALID_ADDRESS);
 	KASSERT((cow & MAP_STACK_AREA) == 0 || object == NULL,
 	    ("non-NULL backing object for stack"));
 	MPASS((cow & MAP_REMAP) == 0 || (find_space == VMFS_NO_SPACE &&
@@ -2205,19 +2227,25 @@ again:
 			gap = vm_map_max(map) > MAP_32BIT_MAX_ADDR &&
 			    (max_addr == 0 || max_addr > MAP_32BIT_MAX_ADDR) ?
 			    aslr_pages_rnd_64[pidx] : aslr_pages_rnd_32[pidx];
-			*addr = vm_map_findspace(map, curr_min_addr,
-			    length + gap * pagesizes[pidx]);
-			if (*addr + length + gap * pagesizes[pidx] >
-			    vm_map_max(map))
+			if ((vm_size_t)gap >
+			    ((vm_size_t)-1 - length) / pagesizes[pidx])
+				goto again;
+			search_length = length + gap * pagesizes[pidx];
+			*addr = vm_map_findspace(map, curr_min_addr, search_length);
+			if (*addr > vm_map_max(map) ||
+			    search_length > vm_map_max(map) - *addr)
 				goto again;
 			/* And randomize the start address. */
 			*addr += (arc4random() % gap) * pagesizes[pidx];
-			if (max_addr != 0 && *addr + length > max_addr)
+			if (max_addr != 0 && (*addr > max_addr ||
+			    length > max_addr - *addr))
 				goto again;
 		} else {
 			*addr = vm_map_findspace(map, curr_min_addr, length);
-			if (*addr + length > vm_map_max(map) ||
-			    (max_addr != 0 && *addr + length > max_addr)) {
+			if (*addr > vm_map_max(map) ||
+			    length > vm_map_max(map) - *addr ||
+			    (max_addr != 0 && (*addr > max_addr ||
+			    length > max_addr - *addr))) {
 				if (cluster) {
 					cluster = false;
 					MPASS(try == 1);
@@ -2240,12 +2268,15 @@ again:
 			return (rv);
 		}
 	} else if ((cow & MAP_REMAP) != 0) {
-		if (!vm_map_range_valid(map, *addr, *addr + length))
+		if (length > (vm_offset_t)-1 - *addr ||
+		    !vm_map_range_valid(map, *addr, *addr + length))
 			return (KERN_INVALID_ADDRESS);
 		rv = vm_map_delete(map, *addr, *addr + length);
 		if (rv != KERN_SUCCESS)
 			return (rv);
 	}
+	if (length > (vm_offset_t)-1 - *addr)
+		return (KERN_INVALID_ADDRESS);
 	if ((cow & MAP_STACK_AREA) != 0) {
 		rv = vm_map_stack_locked(map, *addr, length, sgrowsiz, prot,
 		    max, cow);
@@ -2495,6 +2526,9 @@ vm_map_clip_start(vm_map_t map, vm_map_entry_t entry, vm_offset_t startaddr)
 		if ((startaddr & (pagesizes[bdry_idx] - 1)) != 0)
 			return (KERN_INVALID_ARGUMENT);
 	}
+	if ((entry->eflags & MAP_ENTRY_STACK_GAP) == 0 &&
+	    entry->offset > (vm_ooffset_t)-1 - (startaddr - entry->start))
+		return (KERN_INVALID_ARGUMENT);
 
 	new_entry = vm_map_entry_clone(map, entry);
 
@@ -2568,6 +2602,9 @@ vm_map_clip_end(vm_map_t map, vm_map_entry_t entry, vm_offset_t endaddr)
 		if ((endaddr & (pagesizes[bdry_idx] - 1)) != 0)
 			return (KERN_INVALID_ARGUMENT);
 	}
+	if ((entry->eflags & MAP_ENTRY_STACK_GAP) == 0 &&
+	    entry->offset > (vm_ooffset_t)-1 - (endaddr - entry->start))
+		return (KERN_INVALID_ARGUMENT);
 
 	new_entry = vm_map_entry_clone(map, entry);
 
@@ -2683,13 +2720,12 @@ vm_map_pmap_enter(vm_map_t map, vm_offset_t addr, vm_prot_t prot,
 		VM_OBJECT_RLOCK(object);
 
 	psize = atop(size);
-	if (psize + pindex > object->size) {
-		if (pindex >= object->size) {
-			VM_OBJECT_RUNLOCK(object);
-			return;
-		}
-		psize = object->size - pindex;
+	if (pindex >= object->size) {
+		VM_OBJECT_RUNLOCK(object);
+		return;
 	}
+	if (psize > object->size - pindex)
+		psize = object->size - pindex;
 
 	start = 0;
 	p_start = NULL;
@@ -2721,7 +2757,7 @@ vm_map_pmap_enter(vm_map_t map, vm_offset_t addr, vm_prot_t prot,
 				if (((addr + ptoa(tmpidx)) &
 				    (pagesizes[psind] - 1)) == 0) {
 					mask = atop(pagesizes[psind]) - 1;
-					if (tmpidx + mask < psize &&
+					if (mask < psize - tmpidx &&
 					    vm_page_ps_test(p, psind,
 					    PS_ALL_VALID, NULL)) {
 						jump += mask;
@@ -3105,7 +3141,7 @@ vm_map_madvise(
 		vm_map_try_merge_entries(map, prev_entry, entry);
 		vm_map_unlock(map);
 	} else {
-		vm_pindex_t pstart, pend;
+		vm_pindex_t pstart, pend, entry_pages, delta;
 
 		/*
 		 * madvise behaviors that are implemented in the underlying
@@ -3138,12 +3174,16 @@ vm_map_madvise(
 				continue;
 
 			pstart = OFF_TO_IDX(entry->offset);
-			pend = pstart + atop(entry->end - entry->start);
+			entry_pages = atop(entry->end - entry->start);
+			pend = entry_pages > (vm_pindex_t)-1 - pstart ?
+			    (vm_pindex_t)-1 : pstart + entry_pages;
 			useStart = entry->start;
 			useEnd = entry->end;
 
 			if (entry->start < start) {
-				pstart += atop(start - entry->start);
+				delta = atop(start - entry->start);
+				pstart = delta > (vm_pindex_t)-1 - pstart ?
+				    (vm_pindex_t)-1 : pstart + delta;
 				useStart = start;
 			}
 			if (entry->end > end) {
@@ -3457,7 +3497,8 @@ vm_map_wire_user_count_add(u_long npages)
 
 	wired = vm_user_wire_count;
 	do {
-		if (npages + wired > vm_page_max_user_wired)
+		if (wired > vm_page_max_user_wired ||
+		    npages > vm_page_max_user_wired - wired)
 			return (false);
 	} while (!atomic_fcmpset_long(&vm_user_wire_count, &wired,
 	    npages + wired));
@@ -3828,6 +3869,11 @@ vm_map_sync(
 	 * objects as we go.
 	 */
 	for (entry = first_entry; entry->start < end;) {
+		if (entry->offset > (vm_ooffset_t)-1 -
+		    (start - entry->start)) {
+			vm_map_unlock_read(map);
+			return (KERN_INVALID_ARGUMENT);
+		}
 		offset = entry->offset + (start - entry->start);
 		size = (end <= entry->end ? end : entry->end) - start;
 		if ((entry->eflags & MAP_ENTRY_IS_SUB_MAP) != 0) {
@@ -3837,7 +3883,14 @@ vm_map_sync(
 
 			smap = entry->object.sub_map;
 			vm_map_lock_read(smap);
-			(void) vm_map_lookup_entry(smap, offset, &tentry);
+			if (!vm_map_lookup_entry(smap, offset, &tentry) ||
+			    offset < tentry->start || offset >= tentry->end ||
+			    tentry->offset > (vm_ooffset_t)-1 -
+			    (offset - tentry->start)) {
+				vm_map_unlock_read(smap);
+				vm_map_unlock_read(map);
+				return (KERN_INVALID_ADDRESS);
+			}
 			tsize = tentry->end - offset;
 			if (tsize < size)
 				size = tsize;
@@ -3938,7 +3991,10 @@ vm_map_entry_delete(vm_map_t map, vm_map_entry_t entry)
 		    (entry->eflags & MAP_ENTRY_NEEDS_COPY),
 		    ("OVERCOMMIT vm_map_entry_delete: both cred %p", entry));
 		offidxstart = OFF_TO_IDX(entry->offset);
-		offidxend = offidxstart + atop(size);
+		if (atop(size) > (vm_pindex_t)-1 - offidxstart)
+			offidxend = (vm_pindex_t)-1;
+		else
+			offidxend = offidxstart + atop(size);
 		VM_OBJECT_WLOCK(object);
 		if (object->ref_count != 1 &&
 		    ((object->flags & OBJ_ONEMAPPING) != 0 ||
@@ -4585,7 +4641,7 @@ vm_map_stack(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	vm_map_lock(map);
 	vmemlim = lim_cur(curthread, RLIMIT_VMEM);
 	/* If we would blow our VMEM resource limit, no go */
-	if (map->size + init_ssize > vmemlim) {
+	if (map->size > vmemlim || init_ssize > vmemlim - map->size) {
 		rv = KERN_NO_SPACE;
 		goto out;
 	}
@@ -4606,24 +4662,31 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
     vm_size_t growsize, vm_prot_t prot, vm_prot_t max, int cow)
 {
 	vm_map_entry_t gap_entry, new_entry, prev_entry;
-	vm_offset_t bot, gap_bot, gap_top, top;
+	vm_offset_t bot, gap_bot, gap_top, stack_end, top;
 	vm_size_t init_ssize, sgp;
-	int rv;
+	int guard_pages, rv;
 
 	KASSERT((cow & MAP_STACK_AREA) != 0,
 	    ("New mapping is not a stack"));
 
 	if (max_ssize == 0 ||
-	    !vm_map_range_valid(map, addrbos, addrbos + max_ssize))
+	    max_ssize > (vm_offset_t)-1 - addrbos)
 		return (KERN_INVALID_ADDRESS);
+	stack_end = addrbos + max_ssize;
+	if (!vm_map_range_valid(map, addrbos, stack_end))
+		return (KERN_INVALID_ADDRESS);
+	guard_pages = stack_guard_page;
+	if (guard_pages < 0 ||
+	    (vm_size_t)guard_pages > (vm_size_t)-1 / PAGE_SIZE)
+		return (KERN_INVALID_ARGUMENT);
 	sgp = ((curproc->p_flag2 & P2_STKGAP_DISABLE) != 0 ||
 	    (curproc->p_fctl0 & NT_FREEBSD_FCTL_STKGAP_DISABLE) != 0) ? 0 :
-	    (vm_size_t)stack_guard_page * PAGE_SIZE;
+	    (vm_size_t)guard_pages * PAGE_SIZE;
 	if (sgp >= max_ssize)
 		return (KERN_INVALID_ARGUMENT);
 
 	init_ssize = growsize;
-	if (max_ssize < init_ssize + sgp)
+	if (init_ssize > max_ssize - sgp)
 		init_ssize = max_ssize - sgp;
 
 	/* If addr is already mapped, no go */
@@ -4633,7 +4696,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	/*
 	 * If we can't accommodate max_ssize in the current mapping, no go.
 	 */
-	if (vm_map_entry_succ(prev_entry)->start < addrbos + max_ssize)
+	if (vm_map_entry_succ(prev_entry)->start < stack_end)
 		return (KERN_NO_SPACE);
 
 	/*
@@ -4644,7 +4707,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	 * and cow to be 0.  Possibly we should eliminate these as input
 	 * parameters, and just pass these values here in the insert call.
 	 */
-	bot = addrbos + max_ssize - init_ssize;
+	bot = stack_end - init_ssize;
 	top = bot + init_ssize;
 	gap_bot = addrbos;
 	gap_top = bot;
@@ -4702,7 +4765,7 @@ vm_map_growstack(vm_map_t map, vm_offset_t addr, vm_map_entry_t gap_entry)
 	struct proc *p;
 	struct vmspace *vm;
 	vm_offset_t gap_end, gap_start, grow_start;
-	vm_size_t grow_amount, guard, max_grow, sgp;
+	vm_size_t grow_amount, guard, max_grow, sgp, stacksize, wiredsize;
 	vm_prot_t prot, max;
 	rlim_t lmemlim, stacklim, vmemlim;
 	int rv, rv1 __diagused;
@@ -4742,7 +4805,7 @@ retry:
 		if ((stack_entry->eflags & MAP_ENTRY_GROWS_DOWN) == 0 ||
 		    stack_entry->start != gap_entry->end)
 			return (KERN_FAILURE);
-		grow_amount = round_page(stack_entry->start - addr);
+		grow_amount = stack_entry->start - addr;
 	} else {
 		return (KERN_FAILURE);
 	}
@@ -4759,6 +4822,10 @@ retry:
 			    p->p_pid, p->p_comm, td->td_tid);
 		return (KERN_NO_SPACE);
 	}
+	if (grow_amount > (vm_size_t)-1 - PAGE_MASK)
+		grow_amount = max_grow;
+	else
+		grow_amount = round_page(grow_amount);
 
 	/*
 	 * If this is the main process stack, see if we're over the stack
@@ -4766,7 +4833,9 @@ retry:
 	 */
 	is_procstack = addr >= (vm_offset_t)vm->vm_maxsaddr &&
 	    addr < (vm_offset_t)vm->vm_stacktop;
-	if (is_procstack && (ctob(vm->vm_ssize) + grow_amount > stacklim)) {
+	stacksize = ctob(vm->vm_ssize);
+	if (is_procstack && (stacksize > stacklim ||
+	    grow_amount > stacklim - stacksize)) {
 		if (report_stackoverflow)
 			uprintf("pid %d comm %s tid %d stack overflow\n",
 			    p->p_pid, p->p_comm, td->td_tid);
@@ -4785,24 +4854,35 @@ retry:
 	}
 #endif
 
-	grow_amount = roundup(grow_amount, sgrowsiz);
+	if (grow_amount > (vm_size_t)-1 - (sgrowsiz - 1))
+		grow_amount = max_grow;
+	else
+		grow_amount = roundup(grow_amount, sgrowsiz);
 	if (grow_amount > max_grow)
 		grow_amount = max_grow;
-	if (is_procstack && (ctob(vm->vm_ssize) + grow_amount > stacklim)) {
-		grow_amount = trunc_page((vm_size_t)stacklim) -
-		    ctob(vm->vm_ssize);
+	stacksize = ctob(vm->vm_ssize);
+	if (is_procstack) {
+		if (stacksize >= trunc_page((vm_size_t)stacklim)) {
+			rv = KERN_NO_SPACE;
+			goto out;
+		}
+		if (grow_amount > trunc_page((vm_size_t)stacklim) - stacksize)
+			grow_amount = trunc_page((vm_size_t)stacklim) - stacksize;
 	}
 
 #ifdef notyet
 	PROC_LOCK(p);
 	limit = racct_get_available(p, RACCT_STACK);
 	PROC_UNLOCK(p);
-	if (is_procstack && (ctob(vm->vm_ssize) + grow_amount > limit))
-		grow_amount = limit - ctob(vm->vm_ssize);
+	stacksize = ctob(vm->vm_ssize);
+	if (is_procstack && (stacksize > limit ||
+	    grow_amount > limit - stacksize))
+		grow_amount = limit > stacksize ? limit - stacksize : 0;
 #endif
 
 	if (!old_mlock && (map->flags & MAP_WIREFUTURE) != 0) {
-		if (ptoa(pmap_wired_count(map->pmap)) + grow_amount > lmemlim) {
+		wiredsize = ptoa(pmap_wired_count(map->pmap));
+		if (wiredsize > lmemlim || grow_amount > lmemlim - wiredsize) {
 			rv = KERN_NO_SPACE;
 			goto out;
 		}
@@ -4810,7 +4890,7 @@ retry:
 		if (racct_enable) {
 			PROC_LOCK(p);
 			if (racct_set(p, RACCT_MEMLOCK,
-			    ptoa(pmap_wired_count(map->pmap)) + grow_amount)) {
+			    wiredsize + grow_amount)) {
 				PROC_UNLOCK(p);
 				rv = KERN_NO_SPACE;
 				goto out;
@@ -4821,7 +4901,7 @@ retry:
 	}
 
 	/* If we would blow our VMEM resource limit, no go */
-	if (map->size + grow_amount > vmemlim) {
+	if (map->size > vmemlim || grow_amount > vmemlim - map->size) {
 		rv = KERN_NO_SPACE;
 		goto out;
 	}
