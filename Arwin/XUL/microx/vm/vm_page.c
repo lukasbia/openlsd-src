@@ -3237,11 +3237,21 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	int segind, start_segind;
 	int ret;
 
+	if (npages == 0 || desired_runs <= 0 ||
+	    !powerof2(alignment) || !powerof2(boundary) ||
+	    desired_runs > INT_MAX - NRUNS)
+		return (EINVAL);
+	if (npages > vm_page_count)
+		return (ERANGE);
 	KASSERT(npages > 0, ("npages is 0"));
 	KASSERT(powerof2(alignment), ("alignment is not a power of 2"));
 	KASSERT(powerof2(boundary), ("boundary is not a power of 2"));
 
 	ret = ENOMEM;
+
+	if ((u_long)(NRUNS + desired_runs) >
+	    (u_long)-1 / sizeof(*m_runs))
+		return (EINVAL);
 
 	/*
 	 * If the caller wants to reclaim multiple runs, try to allocate
@@ -3260,7 +3270,11 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	} else {
 		nruns = NRUNS + desired_runs - 1;
 	}
-	min_reclaim = MAX(desired_runs * npages, MIN_RECLAIM);
+	if ((u_long)desired_runs > (u_long)INT_MAX / npages)
+		min_reclaim = INT_MAX;
+	else
+		min_reclaim = MAX((int)((u_long)desired_runs * npages),
+		    MIN_RECLAIM);
 
 	/*
 	 * The caller will attempt an allocation after some runs have been
@@ -3270,6 +3284,10 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	 * suitably aligned.
 	 */
 	minalign = 1ul << imin(flsl(npages - 1), VM_NFREEORDER - 1);
+	if (npages > (u_long)-1 - (minalign - 1)) {
+		ret = ERANGE;
+		goto done;
+	}
 	npages = roundup2(npages, minalign);
 	if (alignment < ptoa(minalign))
 		alignment = ptoa(minalign);
