@@ -53,9 +53,11 @@ main(void)
     assert(IOBusPCIEncodeEnumeration(wire, sizeof(wire), source, 2,
         2, 77, 0, &written) < 0 && errno == EINVAL);
     source[1].device = 0;
+    memset(result, 0xa5, sizeof(result));
     wire[IOBUS_PCI_REPLY_HEADER_SIZE + IOBUS_PCI_DEVICE_WIRE_SIZE + 5] = 32;
     assert(IOBusPCIDecodeEnumeration(wire, written, result, 2, &count,
         &next, &generation, &done) < 0 && errno == EPROTO);
+    assert(result[0].vendor == 0xa5a5 && result[1].vendor == 0xa5a5);
     wire[IOBUS_PCI_REPLY_HEADER_SIZE + IOBUS_PCI_DEVICE_WIRE_SIZE + 5] = 0;
     assert(IOBusPCIDecodeEnumeration(wire, written, result, 2, &count,
         &next, &generation, &done) == 0);
