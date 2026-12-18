@@ -7,7 +7,9 @@
  */
 #define _GNU_SOURCE
 #define _DEFAULT_SOURCE
+#if !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include "microx_service.h"
 #include <errno.h>
 #include <fcntl.h>
