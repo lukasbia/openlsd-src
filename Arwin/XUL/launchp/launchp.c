@@ -51,11 +51,16 @@ read_manifest(int bundle_fd, char *executable, size_t capacity)
     fd = openat(bundle_fd, "launch.conf", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return -1;
-    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) ||
-        (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
-        int saved = errno ? errno : EPERM;
+    if (fstat(fd, &st) < 0) {
+        int saved = errno;
         close(fd);
         errno = saved;
+        return -1;
+    }
+    if (!S_ISREG(st.st_mode) ||
+        (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+        close(fd);
+        errno = EPERM;
         return -1;
     }
     while (used < sizeof(data)) {
@@ -80,6 +85,10 @@ read_manifest(int bundle_fd, char *executable, size_t capacity)
         errno = EFBIG;
         return -1;
     }
+    if (memchr(data, '\0', used) != NULL) {
+        errno = EINVAL;
+        return -1;
+    }
     data[used] = '\0';
     for (line = strtok_r(data, "\n", &saveptr); line != NULL;
         line = strtok_r(NULL, "\n", &saveptr)) {
@@ -94,8 +103,13 @@ read_manifest(int bundle_fd, char *executable, size_t capacity)
             return -1;
         }
         value = line + 11;
-        len = strcspn(value, "\r");
-        value[len] = '\0';
+        len = strlen(value);
+        if (len != 0 && value[len - 1] == '\r')
+            value[--len] = '\0';
+        if (memchr(value, '\r', len) != NULL) {
+            errno = EINVAL;
+            return -1;
+        }
         if (len == 0 || len >= capacity || value[0] == '/' ||
             strstr(value, "..") != NULL || strchr(value, '\\') != NULL) {
             errno = EINVAL;
@@ -144,11 +158,15 @@ open_executable(int bundle_fd, const char *path)
                 O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
             if (child < 0)
                 goto fail;
-            if (fstat(child, &st) < 0 ||
-                (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
-                int saved = errno ? errno : EPERM;
+            if (fstat(child, &st) < 0) {
+                int saved = errno;
                 close(child);
                 errno = saved;
+                goto fail;
+            }
+            if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+                close(child);
+                errno = EPERM;
                 goto fail;
             }
             close(dirfd);
@@ -157,12 +175,17 @@ open_executable(int bundle_fd, const char *path)
             fd = openat(dirfd, part, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
             if (fd < 0)
                 goto fail;
-            if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) ||
-                (st.st_mode & (S_IWGRP | S_IWOTH)) != 0 ||
-                (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
-                int saved = errno ? errno : EPERM;
+            if (fstat(fd, &st) < 0) {
+                int saved = errno;
                 close(fd);
                 errno = saved;
+                goto fail;
+            }
+            if (!S_ISREG(st.st_mode) ||
+                (st.st_mode & (S_IWGRP | S_IWOTH)) != 0 ||
+                (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
+                close(fd);
+                errno = EPERM;
                 goto fail;
             }
         }
