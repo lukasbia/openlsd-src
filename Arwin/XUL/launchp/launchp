@@ -89,7 +89,7 @@ else
 fi
 
 # Do not leak launcher configuration or temporary state into the interface.
-unset launchp_environment launchp_command launchp_args
+unset launchp_environment launchp_command launchp_args launchp_env
 unset __launchp_ifs __launchp_noglob __launchp_status
 unset __launchp_assignment __launchp_name
 exec "$__launchp_exec_command" "$@"
