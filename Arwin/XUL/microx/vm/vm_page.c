@@ -2311,7 +2311,7 @@ vm_page_find_contig_domain(int domain, int req, u_long npages, vm_paddr_t low,
 	struct vm_domain *vmd;
 	vm_page_t m_ret;
 
-	if (npages == 0)
+	if (npages == 0 || npages > vm_page_count)
 		return (NULL);
 	/*
 	 * Can we allocate the pages without the number of free pages falling
@@ -2353,7 +2353,7 @@ vm_page_alloc_contig_domain(vm_object_t object, vm_pindex_t pindex, int domain,
 	vm_page_t m, m_ret, mpred;
 	u_int busy_lock, flags, oflags;
 
-	if (npages == 0)
+	if (npages == 0 || npages > vm_page_count)
 		return (NULL);
 #define	VPAC_FLAGS	(VM_ALLOC_COMMON | VM_ALLOC_COUNT_MASK |	\
 			 VM_ALLOC_NOBUSY | VM_ALLOC_NORECLAIM |		\
@@ -2681,7 +2681,7 @@ vm_page_alloc_noobj_contig_domain(int domain, int req, u_long npages,
 	vm_page_t m, m_ret;
 	u_int flags;
 
-	if (npages == 0)
+	if (npages == 0 || npages > vm_page_count)
 		return (NULL);
 #define	VPANC_FLAGS	(VM_ALLOC_COMMON | VM_ALLOC_COUNT_MASK |	\
 			 VM_ALLOC_NORECLAIM | VM_ALLOC_WAITOK)
