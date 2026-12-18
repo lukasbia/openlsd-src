@@ -168,9 +168,10 @@ and inode while the child is running, and removes a stale path only if it still
 matches the last observed socket inode; a path that has since changed is left
 untouched. A nonzero
 restart limit bounds the number of restarts for that service; a service
-that cannot be started or exhausts its limit is disabled without stopping
-unrelated services. The supervisor exits with an error only after every
-configured service has become disabled. Zero means unlimited restarts.
+that cannot be started or exhausts its limit is logged to syslog and disabled
+without stopping unrelated services. The supervisor exits with an error only
+after every configured service has become disabled. Zero means unlimited
+restarts.
 The command-line runner defaults to ten restarts. A service may be launched
 under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
 The IPC server authenticates local peers and accepts only clients with the
