@@ -21,6 +21,8 @@ fi
 RC_SERVICE=$(dirname "$LAUNCHP")/rc.d/launchp
 grep -F '__launchp_rc_enable=$launchp_enable' "$RC_SERVICE" >/dev/null || fail "rc service does not preserve the rc.conf enable flag"
 grep -F 'launchp_enable=$__launchp_rc_enable' "$RC_SERVICE" >/dev/null || fail "launchp config can override the rc.conf enable flag"
+grep -F 'unset launchp_env launchp_user' "$RC_SERVICE" >/dev/null || fail "rc.subr command-user hook is not cleared"
+grep -F 'unset __launchp_rc_enable launchp_user' "$RC_SERVICE" >/dev/null || fail "config can restore the rc.subr command-user hook"
 
 if sh "$LAUNCHP" invalid >/dev/null 2>&1; then
 	fail "accepted an invalid command"
@@ -64,7 +66,7 @@ cat > "$TESTDIR/target" <<'TARGET'
 #!/bin/sh
 printf '%s\n' "$@" > "$LAUNCHP_TEST_OUTPUT"
 printf '%s\n' "${DISPLAY-}" "${XDG_RUNTIME_DIR-}" > "$LAUNCHP_TEST_ENV_OUTPUT"
-printf '%s\n' "${launchp_command-unset}" "${launchp_args-unset}" "${launchp_environment-unset}" "${launchp_env-unset}" "${__launchp_ifs-unset}" "${__launchp_status-unset}" "${__launchp_exec_command-unset}" "${launchp_session_user-unset}" "${launchp_config-unset}" "${launchp_enable-unset}" > "$LAUNCHP_TEST_INTERNAL_OUTPUT"
+printf '%s\n' "${launchp_command-unset}" "${launchp_args-unset}" "${launchp_environment-unset}" "${launchp_env-unset}" "${__launchp_ifs-unset}" "${__launchp_status-unset}" "${__launchp_exec_command-unset}" "${launchp_session_user-unset}" "${launchp_user-unset}" "${launchp_config-unset}" "${launchp_enable-unset}" > "$LAUNCHP_TEST_INTERNAL_OUTPUT"
 TARGET
 chmod 755 "$TESTDIR/target"
 
@@ -77,16 +79,17 @@ launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
 launchp_env='SHOULD_NOT_LEAK=1' \
 __launchp_exec_command='/tmp/should-not-leak' \
 launchp_session_user='should-not-leak' \
+launchp_user='should-not-leak' \
 launchp_config='/tmp/should-not-leak' \
 launchp_enable='YES' \
-export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment launchp_env __launchp_exec_command launchp_session_user launchp_config launchp_enable
+export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT LAUNCHP_TEST_INTERNAL_OUTPUT launchp_command launchp_args launchp_environment launchp_env __launchp_exec_command launchp_session_user launchp_user launchp_config launchp_enable
 
 sh "$LAUNCHP" start
 printf '%s\n' '--display' ':0' '--safe-mode' '$(id)' '*.txt' > "$TESTDIR/expected"
 cmp "$TESTDIR/expected" "$TESTDIR/output" || fail "arguments were not forwarded intact"
 printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
 cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
-printf '%s\n' unset unset unset unset unset unset unset unset unset unset > "$TESTDIR/expected-internal"
+printf '%s\n' unset unset unset unset unset unset unset unset unset unset unset > "$TESTDIR/expected-internal"
 cmp "$TESTDIR/expected-internal" "$TESTDIR/internal-output" || fail "launcher settings leaked into interface environment"
 
 # Environment values are exported literally; command substitutions are not evaluated.
