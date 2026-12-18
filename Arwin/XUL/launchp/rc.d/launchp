@@ -23,8 +23,6 @@ unset launchp_env launchp_user
 command="/usr/sbin/daemon"
 pidfile="/var/run/launchp.pid"
 supervisor_pidfile="/var/run/launchp.supervisor.pid"
-procname="/usr/local/sbin/launchp"
-command_interpreter="/bin/sh"
 
 launchp_load_config()
 {
@@ -76,8 +74,7 @@ launchp_load_config()
 	# Keep rc.subr's special environment hook disabled; launchp validates its own values.
 	unset launchp_env
 
-	command_args="-p $pidfile -P $supervisor_pidfile -u $launchp_session_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
-	export launchp_command launchp_args launchp_environment
+		export launchp_command launchp_args launchp_environment
 	return 0
 }
 
@@ -90,6 +87,52 @@ case ${1:-} in
 	launchp_load_config || exit $?
 	;;
 esac
+
+launchp_start()
+{
+	_i=0
+	if [ -s "$supervisor_pidfile" ]; then
+		_supervisor_pid=$(cat "$supervisor_pidfile") || return 1
+		case $_supervisor_pid in
+		''|*[!0-9]*|0|1) ;;
+		*)
+			if kill -0 "$_supervisor_pid" 2>/dev/null; then
+				return 0
+			fi
+			;;
+		esac
+	fi
+	rm -f "$pidfile" "$supervisor_pidfile"
+	"$command" -p "$pidfile" -P "$supervisor_pidfile" \
+	    -u "$launchp_session_user" -S -T launchp -r -R 5 -C 10 \
+	    /usr/local/sbin/launchp start || return $?
+	while [ ! -s "$pidfile" ] || [ ! -s "$supervisor_pidfile" ]; do
+		if [ "$_i" -ge 50 ]; then
+			echo "launchp: daemon did not create pidfiles" >&2
+			return 1
+		fi
+		sleep 0.1
+		_i=$((_i + 1))
+	done
+	_child_pid=$(cat "$pidfile") || return 1
+	_supervisor_pid=$(cat "$supervisor_pidfile") || return 1
+	case $_child_pid in ''|*[!0-9]*|0|1) return 1 ;; esac
+	case $_supervisor_pid in ''|*[!0-9]*|0|1) return 1 ;; esac
+	kill -0 "$_child_pid" 2>/dev/null &&
+	    kill -0 "$_supervisor_pid" 2>/dev/null
+}
+start_cmd=launchp_start
+
+launchp_status()
+{
+	_child_pid=$(cat "$pidfile" 2>/dev/null) || return 1
+	_supervisor_pid=$(cat "$supervisor_pidfile" 2>/dev/null) || return 1
+	case $_child_pid in ''|*[!0-9]*|0|1) return 1 ;; esac
+	case $_supervisor_pid in ''|*[!0-9]*|0|1) return 1 ;; esac
+	kill -0 "$_child_pid" 2>/dev/null &&
+	    kill -0 "$_supervisor_pid" 2>/dev/null
+}
+status_cmd=launchp_status
 
 launchp_stop()
 {
@@ -105,6 +148,7 @@ launchp_stop()
 	esac
 	kill -TERM "$_supervisor_pid" 2>/dev/null || :
 	wait_for_pids "$_supervisor_pid"
+	rm -f "$pidfile" "$supervisor_pidfile"
 }
 stop_cmd=launchp_stop
 
