@@ -47,7 +47,11 @@
 #define MSG_NOSIGNAL 0
 #endif
 #ifndef MSG_DONTWAIT
+#ifdef MSG_NBIO
+#define MSG_DONTWAIT MSG_NBIO
+#else
 #define MSG_DONTWAIT 0
+#endif
 #endif
 #ifndef S_ISVTX
 #define S_ISVTX S_ISTXT
