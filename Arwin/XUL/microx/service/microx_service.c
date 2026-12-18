@@ -145,6 +145,63 @@ fail:
     return -1;
 }
 
+/*
+ * The supervisor validates the final directory against the credentials the
+ * child will actually use.  A private service directory must be owned by
+ * that UID/GID and grant owner write/search access.  Root-owned sticky
+ * directories such as /tmp are the deliberate shared-directory exception.
+ */
+static int
+validate_service_socket_parent(const struct microx_service_spec *spec)
+{
+    const char *slash;
+    char *parent;
+    size_t length;
+    struct stat st;
+    uid_t owner;
+    gid_t group;
+
+    if (validate_socket_parent(spec->socket_path) < 0)
+        return -1;
+    slash = strrchr(spec->socket_path, '/');
+    if (slash == NULL || slash == spec->socket_path) {
+        parent = strdup("/");
+    } else {
+        length = (size_t)(slash - spec->socket_path);
+        parent = malloc(length + 1);
+        if (parent != NULL) {
+            memcpy(parent, spec->socket_path, length);
+            parent[length] = '\\0';
+        }
+    }
+    if (parent == NULL)
+        return -1;
+    if (lstat(parent, &st) < 0) {
+        int saved = errno;
+
+        free(parent);
+        errno = saved;
+        return -1;
+    }
+    free(parent);
+    if (!S_ISDIR(st.st_mode)) {
+        errno = ENOTDIR;
+        return -1;
+    }
+    if ((st.st_mode & S_ISVTX) != 0 && st.st_uid == 0)
+        return 0;
+
+    owner = spec->drop_privileges ? spec->run_uid : geteuid();
+    group = spec->drop_privileges ? spec->run_gid : getegid();
+    if (st.st_uid != owner || st.st_gid != group ||
+        (st.st_mode & (S_IWUSR | S_IXUSR)) !=
+        (S_IWUSR | S_IXUSR)) {
+        errno = EACCES;
+        return -1;
+    }
+    return 0;
+}
+
 static void
 unlink_bound_socket(const char *path, const struct stat *bound)
 {
@@ -826,7 +883,7 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
         }
         if (failed) break;
-        if (validate_socket_parent(specs[i].socket_path) < 0) {
+        if (validate_service_socket_parent(&specs[i]) < 0) {
             failure_errno = errno; failed = 1; break;
         }
         {
