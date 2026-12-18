@@ -95,7 +95,8 @@ IOWifi7090GetDevice(const struct IOWifi7090Instance *);
 /* Backend lifecycle and packet/control entry points. */
 int IOWifi7090Attach(const struct IOWifi7090Device *,
     struct IOWifi7090Instance **);
-/* Returns an error and retains the instance if hardware stop fails. */
+/* Detach resumes a suspended backend, then stops it if started. On resume
+ * or stop failure, the instance remains live so the frontend can retry. */
 int IOWifi7090Detach(struct IOWifi7090Instance *);
 int IOWifi7090Start(struct IOWifi7090Instance *);
 int IOWifi7090Stop(struct IOWifi7090Instance *);
