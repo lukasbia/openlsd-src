@@ -25,15 +25,15 @@ LIBEXEC_SCRIPTSPACKAGE=	rc
 
 # OpenLSD interface startup service. Source files remain grouped under launchp/.
 FILESGROUPS+=	LAUNCHP LAUNCHP_RC LAUNCHP_CONF
-LAUNCHP=	launchp/launchp
+LAUNCHP=	../../launchp/launchp
 LAUNCHPDIR=	/usr/local/sbin
 LAUNCHPMODE=	555
 LAUNCHPPACKAGE=	launchp
-LAUNCHP_RC=	launchp/rc.d/launchp
+LAUNCHP_RC=	../../launchp/rc.d/launchp
 LAUNCHP_RCDIR=	/etc/rc.d
 LAUNCHP_RCMODE=	555
 LAUNCHP_RCPACKAGE=	launchp
-LAUNCHP_CONF=	launchp/launchp.conf.sample
+LAUNCHP_CONF=	../../launchp/launchp.conf.sample
 LAUNCHP_CONFDIR=	/usr/local/etc
 LAUNCHP_CONFMODE=	644
 LAUNCHP_CONFPACKAGE=	launchp
