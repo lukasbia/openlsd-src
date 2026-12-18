@@ -9,6 +9,7 @@
 #include "microx_service.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +30,29 @@ static int echo_handler(uint32_t endpoint, uint64_t id, const void *request,
     *reply_size = request_size;
     return 0;
 }
+static int
+report_supplementary_groups(const char *path)
+{
+    char value[32];
+    int count, fd, length;
+
+    count = getgroups(0, NULL);
+    if (count < 0)
+        return 2;
+    length = snprintf(value, sizeof(value), "%d\\n", count);
+    if (length < 0 || (size_t)length >= sizeof(value))
+        return 2;
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0)
+        return 2;
+    if (write(fd, value, (size_t)length) != length) {
+        close(fd);
+        return 2;
+    }
+    close(fd);
+    return 0;
+}
+
 static int crash_once(const char *counter)
 {
     FILE *fp = fopen(counter, "a");
@@ -505,6 +529,7 @@ int main(int argc, char **argv)
     size_t reply_size = sizeof(reply);
     pid_t child;
     int status;
+    if (argc == 3 && strcmp(argv[1], "--report-groups") == 0) return report_supplementary_groups(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--crash") == 0) return crash_once(argv[2]);
     if (argc > 1 && strcmp(argv[1], "--serve-fault") == 0) return serve_mode(argc, argv, 1);
     if (argc > 1 && strcmp(argv[1], "--serve-echo") == 0) return serve_mode(argc, argv, 0);
@@ -665,6 +690,73 @@ int main(int argc, char **argv)
         } else if (microx_supervisor_run(duplicate, 1) == 0 || errno != EINVAL) {
             fprintf(stderr, "supervisor accepted root as an isolated service identity\n");
             return 1;
+        }
+    }
+    if (geteuid() == 0) {
+        char marker[128], group_count[16] = {0};
+        char *group_argv[4];
+        struct microx_service_spec group_spec;
+        pid_t probe, group_supervisor;
+        int probe_status, group_status, fd;
+
+        probe = fork();
+        if (probe < 0) {
+            perror("fork privilege-drop probe");
+            return 1;
+        }
+        if (probe == 0) {
+            if (setgroups(0, NULL) < 0 || setgid(1) < 0 || setuid(1) < 0)
+                _exit(1);
+            _exit(0);
+        }
+        if (waitpid(probe, &probe_status, 0) < 0) {
+            perror("wait privilege-drop probe");
+            return 1;
+        }
+        if (WIFEXITED(probe_status) && WEXITSTATUS(probe_status) == 0) {
+            (void)snprintf(marker, sizeof(marker),
+                "/tmp/microx-groups-%ld.txt", (long)getpid());
+            (void)unlink(marker);
+            group_argv[0] = argv[0];
+            group_argv[1] = "--report-groups";
+            group_argv[2] = marker;
+            group_argv[3] = NULL;
+            memset(&group_spec, 0, sizeof(group_spec));
+            group_spec.name = "supplementary-groups";
+            group_spec.socket_path = "/tmp/microx-groups-test.sock";
+            group_spec.program = argv[0];
+            group_spec.argv = group_argv;
+            group_spec.endpoint = 91;
+            group_spec.max_restarts = 1;
+            group_spec.drop_privileges = 1;
+            group_spec.run_uid = 1;
+            group_spec.run_gid = 1;
+            group_supervisor = fork();
+            if (group_supervisor < 0) {
+                perror("fork group supervisor");
+                return 1;
+            }
+            if (group_supervisor == 0)
+                _exit(microx_supervisor_run(&group_spec, 1) < 0 ? 0 : 1);
+            if (waitpid(group_supervisor, &group_status, 0) < 0 ||
+                !WIFEXITED(group_status) || WEXITSTATUS(group_status) != 0) {
+                fprintf(stderr, "group-reset supervisor test failed\\n");
+                return 1;
+            }
+            fd = open(marker, O_RDONLY);
+            if (fd < 0 || read(fd, group_count, sizeof(group_count) - 1) <= 0) {
+                if (fd >= 0)
+                    close(fd);
+                perror("read supplementary group report");
+                return 1;
+            }
+            close(fd);
+            (void)unlink(marker);
+            if (strcmp(group_count, "0\\n") != 0) {
+                fprintf(stderr, "service inherited supplementary groups: %s",
+                    group_count);
+                return 1;
+            }
         }
     }
     if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }
