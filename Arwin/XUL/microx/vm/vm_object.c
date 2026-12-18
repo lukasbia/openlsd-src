@@ -1390,9 +1390,17 @@ relookup:
 				backing_object = tobject->backing_object;
 				if (backing_object == NULL)
 					goto next_pindex;
+				{
+					vm_pindex_t backing_offset;
+
+					backing_offset =
+					    OFF_TO_IDX(tobject->backing_object_offset);
+					if (backing_offset >
+					    (vm_pindex_t)-1 - tpindex)
+						goto next_pindex;
+					tpindex += backing_offset;
+				}
 				VM_OBJECT_WLOCK(backing_object);
-				tpindex +=
-				    OFF_TO_IDX(tobject->backing_object_offset);
 				if (tobject != object)
 					VM_OBJECT_WUNLOCK(tobject);
 				tobject = backing_object;
