@@ -57,11 +57,13 @@ cat > "$TESTDIR/target" <<'TARGET'
 #!/bin/sh
 printf '%s\n' "$@" > "$LAUNCHP_TEST_OUTPUT"
 printf '%s\n' "${DISPLAY-}" "${XDG_RUNTIME_DIR-}" > "$LAUNCHP_TEST_ENV_OUTPUT"
+printf '%s\n' "${launchp_command-unset}" "${launchp_args-unset}" "${launchp_environment-unset}" > "$LAUNCHP_TEST_INTERNAL_OUTPUT"
 TARGET
 chmod 755 "$TESTDIR/target"
 
 LAUNCHP_TEST_OUTPUT="$TESTDIR/output" \
 LAUNCHP_TEST_ENV_OUTPUT="$TESTDIR/env-output" \
+LAUNCHP_TEST_INTERNAL_OUTPUT="$TESTDIR/internal-output" \
 launchp_command="$TESTDIR/target" \
 launchp_args='--display :0 --safe-mode' \
 launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
@@ -72,7 +74,7 @@ printf '%s\n' '--display' ':0' '--safe-mode' > "$TESTDIR/expected"
 cmp "$TESTDIR/expected" "$TESTDIR/output" || fail "arguments were not forwarded intact"
 printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
 cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
-printf '%s\\n' unset unset unset > "$TESTDIR/expected-internal"
+printf '%s\n' unset unset unset > "$TESTDIR/expected-internal"
 cmp "$TESTDIR/expected-internal" "$TESTDIR/internal-output" || fail "launcher settings leaked into interface environment"
 
 # Environment values are exported literally; command substitutions are not evaluated.
