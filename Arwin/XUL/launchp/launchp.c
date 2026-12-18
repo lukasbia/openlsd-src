@@ -190,7 +190,7 @@ open_executable(int bundle_fd, const char *path)
                 goto fail;
             }
             if (!S_ISREG(st.st_mode) ||
-                (st.st_mode & (S_IWGRP | S_IWOTH)) != 0 ||
+                (st.st_mode & (S_IWGRP | S_IWOTH | S_ISUID | S_ISGID)) != 0 ||
                 (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
                 close(fd);
                 errno = EPERM;
