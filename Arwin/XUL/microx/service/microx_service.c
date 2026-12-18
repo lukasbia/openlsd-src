@@ -32,6 +32,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#if defined(__FreeBSD__)
+#include <sys/ucred.h>
+#endif
 #include <syslog.h>
 #include <sys/uio.h>
 #if defined(__linux__)
@@ -475,7 +478,21 @@ peer_is_service_user(int fd)
 {
     uid_t peer_uid;
     gid_t peer_gid;
-#if defined(__FreeBSD__) || defined(__APPLE__) || defined(__OpenBSD__) || defined(__NetBSD__)
+#if defined(__FreeBSD__)
+    struct xucred credentials;
+    socklen_t credentials_length = sizeof(credentials);
+
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &credentials,
+        &credentials_length) < 0)
+        return -1;
+    if (credentials_length != sizeof(credentials) ||
+        credentials.cr_version != XUCRED_VERSION) {
+        errno = EPROTO;
+        return -1;
+    }
+    peer_uid = credentials.cr_uid;
+    peer_gid = 0;
+#elif defined(__APPLE__) || defined(__OpenBSD__) || defined(__NetBSD__)
     if (getpeereid(fd, &peer_uid, &peer_gid) < 0)
         return -1;
 #elif defined(SO_PEERCRED)
