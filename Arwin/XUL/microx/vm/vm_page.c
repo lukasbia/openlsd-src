@@ -2838,8 +2838,8 @@ vm_page_scan_contig(u_long npages, vm_page_t m_start, vm_page_t m_end,
 #if VM_NRESERVLEVEL > 0
 	int level;
 #endif
-	u_long m_inc;
-	int order, run_ext, run_len;
+	u_long m_inc, run_ext, run_len;
+	int order;
 
 	KASSERT(npages > 0, ("npages is 0"));
 	KASSERT(powerof2(alignment), ("alignment is not a power of 2"));
@@ -2949,8 +2949,8 @@ retry:
 			 * contiguous free pages.  Add these pages to the end
 			 * of the current run, and jump ahead.
 			 */
-			run_ext = 1 << order;
-			m_inc = 1 << order;
+			run_ext = 1ul << order;
+			m_inc = 1ul << order;
 		} else {
 			/*
 			 * Skip the page for one of the following reasons: (1)
@@ -2974,7 +2974,10 @@ retry:
 		if (run_ext > 0) {
 			if (run_len == 0)
 				m_run = m;
-			run_len += run_ext;
+			if (run_ext > npages - run_len)
+				run_len = npages;
+			else
+				run_len += run_ext;
 		} else {
 			if (run_len > 0) {
 				m_run = NULL;
