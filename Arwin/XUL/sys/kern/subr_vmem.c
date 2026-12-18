@@ -930,6 +930,7 @@ vmem_add1(vmem_t *vm, vmem_addr_t addr, vmem_size_t size, int type)
 		btprev = TAILQ_LAST(&vm->vm_seglist, vmem_seglist);
 		if ((!bt_isbusy(btprev) && !bt_isfree(btprev)) ||
 		    (btprev->bt_size > (vmem_size_t)-1 - btprev->bt_start ||
+		    btprev->bt_size > (vmem_size_t)-1 - size ||
 		    btprev->bt_start + btprev->bt_size != addr))
 			btprev = NULL;
 	} else {
@@ -1270,6 +1271,7 @@ retry:
 	    (prev = TAILQ_PREV(cursor, vmem_seglist, bt_seglist)) != NULL &&
 	    next->bt_type == BT_TYPE_FREE && prev->bt_type == BT_TYPE_FREE &&
 	    prev->bt_size <= (vmem_size_t)-1 - prev->bt_start &&
+	    next->bt_size <= (vmem_size_t)-1 - prev->bt_size &&
 	    prev->bt_start + prev->bt_size == next->bt_start) {
 		prev->bt_size += next->bt_size;
 		bt_remfree(vm, next);
@@ -1660,14 +1662,16 @@ vmem_xfree(vmem_t *vm, vmem_addr_t addr, vmem_size_t size __unused)
 
 	/* coalesce */
 	t = TAILQ_NEXT(bt, bt_seglist);
-	if (t != NULL && t->bt_type == BT_TYPE_FREE) {
+	if (t != NULL && t->bt_type == BT_TYPE_FREE &&
+	    t->bt_size <= (vmem_size_t)-1 - bt->bt_size) {
 		MPASS(BT_END(bt) < t->bt_start);	/* YYY */
 		bt->bt_size += t->bt_size;
 		bt_remfree(vm, t);
 		bt_remseg(vm, t);
 	}
 	t = TAILQ_PREV(bt, vmem_seglist, bt_seglist);
-	if (t != NULL && t->bt_type == BT_TYPE_FREE) {
+	if (t != NULL && t->bt_type == BT_TYPE_FREE &&
+	    t->bt_size <= (vmem_size_t)-1 - bt->bt_size) {
 		MPASS(BT_END(t) < bt->bt_start);	/* YYY */
 		bt->bt_size += t->bt_size;
 		bt->bt_start = t->bt_start;
