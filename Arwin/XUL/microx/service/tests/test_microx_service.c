@@ -796,7 +796,7 @@ int main(int argc, char **argv)
         if (microx_supervisor_run(&bad_parent_spec, 1) == 0 ||
             errno != EACCES) {
             (void)rmdir(bad_parent);
-            fprintf(stderr, "supervisor accepted a root-owned private socket directory for a dropped service\\n");
+            fprintf(stderr, "supervisor accepted a root-owned private socket directory for a dropped service\n");
             return 1;
         }
         (void)rmdir(bad_parent);
