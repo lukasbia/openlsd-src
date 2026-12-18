@@ -31,6 +31,11 @@ The desktop icon handler invokes:
 
     launchpctl open Notes
 
+Desktop-shell implementations can also send a MicroX request directly using
+launchp_protocol.h and microx_call(), with LAUNCHP_ENDPOINT and the per-user
+launchp.sock path. The request contains only an application ID; executable
+paths and arbitrary command arguments are never accepted.
+
 The daemon runs applications as its own user and must not be run as root.
 The socket is per-user and MicroX authenticates peer credentials.
 
