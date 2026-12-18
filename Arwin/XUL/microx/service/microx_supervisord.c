@@ -116,6 +116,10 @@ load_config(const char *path, struct loaded_config *config)
             errno = E2BIG;
             goto out_file;
         }
+        if (memchr(line, '\0', (size_t)length) != NULL) {
+            errno = EINVAL;
+            goto out_file;
+        }
         /*
          * Keep an owned copy because getline() reuses its buffer and the
          * supervisor retains argv pointers until every child has stopped.
