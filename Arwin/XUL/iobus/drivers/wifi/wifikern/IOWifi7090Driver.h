@@ -61,7 +61,8 @@ struct IOWifi7090Device {
  * serialize lifecycle calls for a given instance. attach() must release every
  * partial allocation itself when it returns an error. transmit() borrows the
  * frame buffer only for the duration of the callback; it must copy data before
- * queuing asynchronous DMA.
+ * queuing asynchronous DMA. detach() must return nonzero without freeing its
+ * context when teardown is incomplete, allowing the frontend to retry.
  */
 struct IOWifi7090Backend {
 	const char *name;
