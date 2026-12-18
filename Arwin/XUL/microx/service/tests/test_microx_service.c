@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -562,6 +563,82 @@ test_reject_nonzero_request_status(const char *path)
 }
 
 static int
+test_reject_foreign_client_uid(void)
+{
+    char path[128];
+    struct sockaddr_un address;
+    unsigned char request[28] = {
+        0x4d, 0x58, 0x50, 0x31, 0x00, 0x01, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00
+    };
+    struct pollfd ready;
+    pid_t server, client;
+    int status, fd, result = -1, i;
+
+    if (geteuid() != 0)
+        return 0;
+    (void)snprintf(path, sizeof(path), "/tmp/microx-foreign-client-%ld.sock",
+        (long)getpid());
+    (void)unlink(path);
+    server = fork();
+    if (server < 0)
+        return -1;
+    if (server == 0)
+        _exit(microx_service_serve(path, 20, echo_handler, NULL) == 0 ? 0 : 1);
+
+    for (i = 0; i < 200 && access(path, F_OK) < 0; i++) {
+        struct timespec pause = { .tv_sec = 0, .tv_nsec = 10000000L };
+        (void)nanosleep(&pause, NULL);
+    }
+    if (access(path, F_OK) < 0 || chmod(path, 0666) < 0)
+        goto out_server;
+
+    client = fork();
+    if (client < 0)
+        goto out_server;
+    if (client == 0) {
+        ssize_t received;
+
+        if (setgid((gid_t)65534) < 0 || setuid((uid_t)65534) < 0)
+            _exit(2);
+        fd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+        if (fd < 0)
+            _exit(3);
+        memset(&address, 0, sizeof(address));
+        address.sun_family = AF_UNIX;
+        memcpy(address.sun_path, path, strlen(path) + 1);
+        if (connect(fd, (struct sockaddr *)&address, sizeof(address)) < 0 ||
+            send(fd, request, sizeof(request), 0) != (ssize_t)sizeof(request)) {
+            close(fd);
+            _exit(4);
+        }
+        ready.fd = fd;
+        ready.events = POLLIN;
+        ready.revents = 0;
+        if (poll(&ready, 1, 2000) <= 0) {
+            close(fd);
+            _exit(5);
+        }
+        received = recv(fd, request, sizeof(request), 0);
+        close(fd);
+        _exit(received == 0 ? 0 : 6);
+    }
+    if (waitpid(client, &status, 0) == client && WIFEXITED(status) &&
+        WEXITSTATUS(status) == 0)
+        result = 0;
+out_server:
+    (void)kill(server, SIGTERM);
+    while (waitpid(server, &status, 0) < 0 && errno == EINTR)
+        ;
+    (void)unlink(path);
+    if (result != 0)
+        errno = EPROTO;
+    return result;
+}
+
+static int
 test_reject_foreign_server_uid(void)
 {
     char path[128];
@@ -704,6 +781,10 @@ int main(int argc, char **argv)
     }
     if (test_reject_foreign_server_uid() < 0) {
         perror("foreign MicroX server UID was accepted");
+        return 1;
+    }
+    if (test_reject_foreign_client_uid() < 0) {
+        perror("foreign MicroX client UID was accepted");
         return 1;
     }
     child = fork();
