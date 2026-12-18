@@ -58,8 +58,11 @@ struct IOWifi7090Device {
  *
  * Callbacks execute in the kernel. Backends must obey the bus frontend's
  * context rules and must not sleep from interrupt context. The frontend must
- * serialize lifecycle calls for a given instance. attach() must release every
- * partial allocation itself when it returns an error. transmit() borrows the
+ * serialize API object lifetime: once detach begins, no new API call may
+ * enter, and the instance must remain allocated until all existing callers
+ * have returned. The core serializes backend callbacks and state transitions
+ * with a sleepable per-instance mutex. attach() must release every partial
+ * allocation itself when it returns an error. transmit() borrows the
  * frame buffer only for the duration of the callback; it must copy data before
  * queuing asynchronous DMA. detach() must return nonzero without freeing its
  * context when teardown is incomplete, allowing the frontend to retry.
