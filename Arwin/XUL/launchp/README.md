@@ -47,3 +47,17 @@ client as /usr/bin/launchpctl. The standalone Makefile under this directory
 installs them under /usr/local/sbin and /usr/local/bin. Build standalone with
 `make -C Arwin/XUL/launchp`; run `make -C Arwin/XUL/launchp test` for the
 integration test. This is an OpenLSD addition, not a replacement for BSD init/rc.
+
+## BSD integration boundary
+
+The `bsd/` directory contains launchp's BSD process-execution adapter. It
+uses `openat(2)`, `fexecve(2)`, `fork(2)`, and `setsid(2)` to start a
+validated executable without a shell. The kernel's `execve(2)` implementation
+and the shell's `exec` builtin remain in their native source/build locations;
+they are operating-system facilities, not launchp-owned files.
+
+Package installation remains the responsibility of the system package
+manager. This source tree does not include the FreeBSD `pkg` manager itself,
+so launchp does not copy or fork its implementation. Installed package
+executables can be launched by adding an application catalogue/desktop-entry
+backend without taking ownership of package installation or removal.
