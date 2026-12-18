@@ -755,6 +755,16 @@ kmap_alloc_wait(vm_map_t map, vm_size_t size, vm_size_t guard_size)
 	KASSERT(size % PAGE_SIZE == 0 && guard_size % PAGE_SIZE == 0,
 	    ("%s: size %zu guard_size %zu", __func__, size, guard_size));
 
+	/*
+	 * Validate sizes in non-INVARIANTS kernels too.  Without this check,
+	 * guard_size * 2 or the following addition could wrap and reserve
+	 * less address space than the mapping requires.
+	 */
+	if (size == 0 || (size & PAGE_MASK) != 0 ||
+	    (guard_size & PAGE_MASK) != 0 ||
+	    guard_size > ((vm_size_t)-1 - size) / 2)
+		return (NULL);
+
 	if (!swap_reserve(size))
 		return (NULL);
 
@@ -765,8 +775,13 @@ kmap_alloc_wait(vm_map_t map, vm_size_t size, vm_size_t guard_size)
 		 * to lock out sleepers/wakers.
 		 */
 		vm_map_lock(map);
+		if (total_size > vm_map_max(map) - vm_map_min(map)) {
+			vm_map_unlock(map);
+			swap_release(size);
+			return (NULL);
+		}
 		addr = vm_map_findspace(map, vm_map_min(map), total_size);
-		if (addr + total_size <= vm_map_max(map))
+		if (addr <= vm_map_max(map) - total_size)
 			break;
 		/* No space is available now; wait for a free. */
 		vm_map_modflags(map, MAP_NEEDS_WAKEUP, 0);
