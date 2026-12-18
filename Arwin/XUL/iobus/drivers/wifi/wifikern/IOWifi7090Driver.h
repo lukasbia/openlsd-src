@@ -68,7 +68,7 @@ struct IOWifi7090Backend {
 	enum IOWifi7090Vendor vendor;
 	int (*probe)(const struct IOWifi7090Device *);
 	int (*attach)(struct IOWifi7090Instance *, void **);
-	void (*detach)(struct IOWifi7090Instance *, void *);
+	int (*detach)(struct IOWifi7090Instance *, void *);
 	int (*start)(struct IOWifi7090Instance *, void *);
 	int (*stop)(struct IOWifi7090Instance *, void *);
 	int (*suspend)(struct IOWifi7090Instance *, void *);
