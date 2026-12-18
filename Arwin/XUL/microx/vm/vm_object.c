@@ -1159,24 +1159,49 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
     boolean_t syncio, boolean_t invalidate)
 {
 	vm_object_t backing_object;
+	vm_ooffset_t end_offset;
+	vm_pindex_t end_idx, offset_idx;
 	struct vnode *vp;
 	struct mount *mp;
 	int error, flags, fsync_after;
 	boolean_t res;
 
-	if (object == NULL)
+	if (object == NULL || size == 0)
 		return (TRUE);
+	if (offset > (vm_ooffset_t)-1 - size)
+		return (FALSE);
 	res = TRUE;
 	error = 0;
 	VM_OBJECT_WLOCK(object);
 	while ((backing_object = object->backing_object) != NULL) {
 		VM_OBJECT_WLOCK(backing_object);
+		if (offset > (vm_ooffset_t)-1 -
+		    object->backing_object_offset) {
+			VM_OBJECT_WUNLOCK(backing_object);
+			VM_OBJECT_WUNLOCK(object);
+			return (FALSE);
+		}
 		offset += object->backing_object_offset;
 		VM_OBJECT_WUNLOCK(object);
 		object = backing_object;
-		if (object->size < OFF_TO_IDX(offset + size))
-			size = IDX_TO_OFF(object->size) - offset;
+		if (offset > (vm_ooffset_t)-1 - size) {
+			VM_OBJECT_WUNLOCK(object);
+			return (FALSE);
+		}
+		offset_idx = OFF_TO_IDX(offset);
+		if (offset_idx >= object->size) {
+			VM_OBJECT_WUNLOCK(object);
+			return (TRUE);
+		}
+		if (size > IDX_TO_OFF(object->size - offset_idx) -
+		    (offset & PAGE_MASK))
+			size = IDX_TO_OFF(object->size - offset_idx) -
+			    (offset & PAGE_MASK);
 	}
+	end_offset = offset + size;
+	end_idx = atop(end_offset);
+	if ((end_offset & PAGE_MASK) != 0)
+		end_idx++;
 	/*
 	 * Flush pages if writing is allowed, invalidate them
 	 * if invalidation requested.  Pages undergoing I/O
@@ -1211,8 +1236,7 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
 			fsync_after = FALSE;
 		}
 		VM_OBJECT_WLOCK(object);
-		res = vm_object_page_clean(object, offset, offset + size,
-		    flags);
+		res = vm_object_page_clean(object, offset, end_offset, flags);
 		VM_OBJECT_WUNLOCK(object);
 		if (fsync_after) {
 			for (;;) {
@@ -1251,7 +1275,7 @@ vm_object_sync(vm_object_t object, vm_ooffset_t offset, vm_size_t size,
 		else
 			flags = OBJPR_CLEANONLY;
 		vm_object_page_remove(object, OFF_TO_IDX(offset),
-		    OFF_TO_IDX(offset + size + PAGE_MASK), flags);
+		    end_idx, flags);
 	}
 	VM_OBJECT_WUNLOCK(object);
 	return (res);
@@ -2387,6 +2411,8 @@ vm_object_unwire(vm_object_t object, vm_ooffset_t offset, vm_size_t length,
 	if ((object->flags & OBJ_FICTITIOUS) != 0)
 		return;
 	pindex = OFF_TO_IDX(offset);
+	if (atop(length) > (vm_pindex_t)-1 - pindex)
+		return;
 	end_pindex = pindex + atop(length);
 	vm_page_iter_init(&pages, object);
 again:
