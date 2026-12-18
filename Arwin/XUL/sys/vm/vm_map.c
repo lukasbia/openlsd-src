@@ -2683,13 +2683,12 @@ vm_map_pmap_enter(vm_map_t map, vm_offset_t addr, vm_prot_t prot,
 		VM_OBJECT_RLOCK(object);
 
 	psize = atop(size);
-	if (psize + pindex > object->size) {
-		if (pindex >= object->size) {
-			VM_OBJECT_RUNLOCK(object);
-			return;
-		}
-		psize = object->size - pindex;
+	if (pindex >= object->size) {
+		VM_OBJECT_RUNLOCK(object);
+		return;
 	}
+	if (psize > object->size - pindex)
+		psize = object->size - pindex;
 
 	start = 0;
 	p_start = NULL;
@@ -2721,7 +2720,7 @@ vm_map_pmap_enter(vm_map_t map, vm_offset_t addr, vm_prot_t prot,
 				if (((addr + ptoa(tmpidx)) &
 				    (pagesizes[psind] - 1)) == 0) {
 					mask = atop(pagesizes[psind]) - 1;
-					if (tmpidx + mask < psize &&
+					if (mask < psize - tmpidx &&
 					    vm_page_ps_test(p, psind,
 					    PS_ALL_VALID, NULL)) {
 						jump += mask;
