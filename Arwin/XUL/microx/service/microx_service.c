@@ -171,7 +171,7 @@ validate_service_socket_parent(const struct microx_service_spec *spec)
         parent = malloc(length + 1);
         if (parent != NULL) {
             memcpy(parent, spec->socket_path, length);
-            parent[length] = '\\0';
+            parent[length] = '\0';
         }
     }
     if (parent == NULL)
