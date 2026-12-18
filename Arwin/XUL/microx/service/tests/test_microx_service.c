@@ -494,7 +494,9 @@ test_reject_oversized_reply(void)
     if (child == 0) {
         int client = accept(listener, NULL, NULL);
         ssize_t n;
-        if (client < 0)
+        int send_buffer = (int)(packet_size * 2u);
+        if (client < 0 || setsockopt(client, SOL_SOCKET, SO_SNDBUF,
+            &send_buffer, sizeof(send_buffer)) < 0)
             _exit(2);
         n = recv(client, request, sizeof(request), 0);
         if (n != (ssize_t)sizeof(request))
