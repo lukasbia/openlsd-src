@@ -160,8 +160,10 @@ service loop.
 ## Supervision and security boundary
 
 The supervisor uses fork/exec and waitpid, gives each service a dedicated
-process group, terminates leftover workers when a service exits, removes stale
-socket paths, and restarts a process after a configurable delay. A nonzero
+process group, terminates leftover workers when a service exits, and restarts
+a process after a configurable delay. It records each service socket's device
+and inode while the child is running, and removes a stale path only if it still
+names that exact socket; a same-UID replacement socket is never unlinked. A nonzero
 restart limit bounds the number of restarts; zero means unlimited restarts.
 The command-line runner defaults to ten restarts. A service may be launched
 under a dedicated UID/GID; supplementary groups are reset before setgid/setuid.
