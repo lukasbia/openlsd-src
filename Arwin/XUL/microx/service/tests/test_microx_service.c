@@ -265,6 +265,12 @@ test_exec_failure_isolation(const char *self)
     specs[1].argv = stable_argv;
     specs[1].endpoint = 93;
 
+    /* A failed exec must be reported immediately with its original errno. */
+    if (microx_supervisor_run(specs, 1) == 0 || errno != ENOENT) {
+        errno = EPROTO;
+        return -1;
+    }
+
     supervisor = fork();
     if (supervisor < 0)
         return -1;
