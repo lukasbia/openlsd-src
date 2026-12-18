@@ -80,7 +80,7 @@ jobs:
             sh -n Arwin/XUL/launchp/rc.d/launchp
             sh -n Arwin/XUL/launchp/tests/launchp_test.sh
             sh Arwin/XUL/launchp/tests/launchp_test.sh
-            timeout 30 su -m launchptest -c 'TMPDIR=/tmp sh Arwin/XUL/launchp/tests/launchp_test.sh'
+            timeout -k 2 30 su -m launchptest -c 'TMPDIR=/tmp sh Arwin/XUL/launchp/tests/launchp_test.sh'
             install -d -o root -g wheel -m 755 /usr/local/sbin /usr/local/etc
             install -o root -g wheel -m 555 Arwin/XUL/launchp/launchp /usr/local/sbin/launchp
             install -o root -g wheel -m 555 Arwin/XUL/launchp/rc.d/launchp /etc/rc.d/launchp
@@ -107,12 +107,12 @@ jobs:
             touch /var/run/launchp-permission-test
             rm -f /var/run/launchp-permission-test
             rm -f /tmp/launchp-test-marker /var/run/launchp.pid /var/run/launchp.supervisor.pid
-            timeout 15 sh /etc/rc.d/launchp start
+            timeout -k 2 15 sh /etc/rc.d/launchp start
             sleep 1
             test ! -e /var/run/launchp.pid
             test ! -e /var/run/launchp.supervisor.pid
             test ! -e /tmp/launchp-test-marker
-            timeout 5 sh /etc/rc.d/launchp onestart || :
+            timeout -k 2 5 sh /etc/rc.d/launchp onestart || :
             child_pid=$(cat /var/run/launchp.pid)
             supervisor_pid=$(cat /var/run/launchp.supervisor.pid)
             ps -ww -p "$child_pid" -o pid,ppid,command
