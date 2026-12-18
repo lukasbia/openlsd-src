@@ -26,6 +26,7 @@ on:
   pull_request:
     paths:
       - "Arwin/XUL/microx/**"
+      - "Arwin/XUL/launchp/**"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIBroker*"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIResourceClient.*"
       - "Arwin/XUL/sys/sys/pciio.h"
