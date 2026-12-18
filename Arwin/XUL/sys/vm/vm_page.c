@@ -2860,7 +2860,7 @@ vm_page_scan_contig(u_long npages, vm_page_t m_start, vm_page_t m_end,
 		 */
 		if (run_len == 0) {
 			KASSERT(m_run == NULL, ("m_run != NULL"));
-			if (m + npages > m_end)
+			if ((u_long)(m_end - m) < npages)
 				break;
 			pa = VM_PAGE_TO_PHYS(m);
 			if (!vm_addr_align_ok(pa, alignment)) {
