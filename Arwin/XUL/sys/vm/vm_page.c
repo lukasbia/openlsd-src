@@ -2838,14 +2838,16 @@ vm_page_scan_contig(u_long npages, vm_page_t m_start, vm_page_t m_end,
 #if VM_NRESERVLEVEL > 0
 	int level;
 #endif
-	int m_inc, order, run_ext, run_len;
+	u_long m_inc;
+	int order, run_ext, run_len;
 
 	KASSERT(npages > 0, ("npages is 0"));
 	KASSERT(powerof2(alignment), ("alignment is not a power of 2"));
 	KASSERT(powerof2(boundary), ("boundary is not a power of 2"));
 	m_run = NULL;
 	run_len = 0;
-	for (m = m_start; m < m_end && run_len < npages; m += m_inc) {
+	for (m = m_start; m < m_end && run_len < npages;
+	    m += MIN(m_inc, (u_long)(m_end - m))) {
 		KASSERT((m->flags & PG_MARKER) == 0,
 		    ("page %p is PG_MARKER", m));
 		KASSERT((m->flags & PG_FICTITIOUS) == 0 || m->ref_count >= 1,
