@@ -841,7 +841,7 @@ start_child(const struct microx_service_spec *spec, struct child_state *state)
     if (pid < 0)
         goto pipe_fail;
     if (pid == 0) {
-        char *const fallback[] = { (char *)spec->program, NULL };
+        char *const fallback[] = { (char *)(uintptr_t)spec->program, NULL };
         char *const empty_environment[] = { NULL };
 
         (void)close(error_pipe[0]);
