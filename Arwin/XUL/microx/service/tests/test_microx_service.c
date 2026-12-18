@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,7 +126,12 @@ static int serve_mode(int argc, char **argv, int fault)
             for (;;) pause();
         }
     }
-    return microx_service_serve(argv[2], (uint32_t)endpoint, fault ? fault_handler : test_echo_handler, NULL) == 0 ? 0 : 1;
+    if (microx_service_serve(argv[2], (uint32_t)endpoint,
+        fault ? fault_handler : test_echo_handler, NULL) < 0) {
+        perror("microx_service_serve");
+        return 1;
+    }
+    return 0;
 }
 static int wait_reply(const char *path, uint32_t endpoint, const void *request, size_t request_size, const void *expected, size_t expected_size)
 {
@@ -144,20 +150,23 @@ static int wait_reply(const char *path, uint32_t endpoint, const void *request, 
 static int test_service_crash_isolation(const char *self)
 {
     char fault_path[100], stable_path[100], worker_path[100];
+    char executable[PATH_MAX];
     char *fault_argv[5], *stable_argv[6];
     struct microx_service_spec specs[2];
     pid_t supervisor; int status; char reply[16]; size_t reply_size;
+    if (realpath(self, executable) == NULL)
+        return -1;
     (void)snprintf(fault_path, sizeof(fault_path), "/tmp/microx-fault-%ld.sock", (long)getpid());
     (void)snprintf(stable_path, sizeof(stable_path), "/tmp/microx-stable-%ld.sock", (long)getpid());
     (void)snprintf(worker_path, sizeof(worker_path), "/tmp/microx-worker-%ld.stopped", (long)getpid());
     (void)unlink(fault_path);
     (void)unlink(stable_path);
     (void)unlink(worker_path);
-    fault_argv[0]=(char *)self; fault_argv[1]="--serve-fault"; fault_argv[2]=fault_path; fault_argv[3]="8"; fault_argv[4]=NULL;
-    stable_argv[0]=(char *)self; stable_argv[1]="--serve-echo"; stable_argv[2]=stable_path; stable_argv[3]="9"; stable_argv[4]=worker_path; stable_argv[5]=NULL;
+    fault_argv[0]=executable; fault_argv[1]="--serve-fault"; fault_argv[2]=fault_path; fault_argv[3]="8"; fault_argv[4]=NULL;
+    stable_argv[0]=executable; stable_argv[1]="--serve-echo"; stable_argv[2]=stable_path; stable_argv[3]="9"; stable_argv[4]=worker_path; stable_argv[5]=NULL;
     memset(specs, 0, sizeof(specs));
-    specs[0].name="fault-injection"; specs[0].socket_path=fault_path; specs[0].program=self; specs[0].argv=fault_argv; specs[0].endpoint=8; specs[0].restart_delay_ms=25; specs[0].max_restarts=1;
-    specs[1].name="stable-peer"; specs[1].socket_path=stable_path; specs[1].program=self; specs[1].argv=stable_argv; specs[1].endpoint=9; specs[1].restart_delay_ms=25; specs[1].max_restarts=5;
+    specs[0].name="fault-injection"; specs[0].socket_path=fault_path; specs[0].program=executable; specs[0].argv=fault_argv; specs[0].endpoint=8; specs[0].restart_delay_ms=25; specs[0].max_restarts=1;
+    specs[1].name="stable-peer"; specs[1].socket_path=stable_path; specs[1].program=executable; specs[1].argv=stable_argv; specs[1].endpoint=9; specs[1].restart_delay_ms=25; specs[1].max_restarts=5;
     supervisor=fork(); if (supervisor < 0) return -1;
     if (supervisor == 0) _exit(microx_supervisor_run(specs, 2) == 0 ? 0 : 1);
     if (wait_reply(fault_path, 8, "ping", 4, "pong", 4) < 0 ||
@@ -257,11 +266,14 @@ static int
 test_exec_failure_isolation(const char *self)
 {
     char failed_path[100], stable_path[100];
+    char executable[PATH_MAX];
     char *stable_argv[4];
     struct microx_service_spec specs[2];
     pid_t supervisor;
     int status;
 
+    if (realpath(self, executable) == NULL)
+        return -1;
     (void)snprintf(failed_path, sizeof(failed_path),
         "/tmp/microx-exec-failed-%ld.sock", (long)getpid());
     (void)snprintf(stable_path, sizeof(stable_path),
@@ -269,7 +281,7 @@ test_exec_failure_isolation(const char *self)
     (void)unlink(failed_path);
     (void)unlink(stable_path);
 
-    stable_argv[0] = (char *)self;
+    stable_argv[0] = executable;
     stable_argv[1] = "--serve-echo";
     stable_argv[2] = stable_path;
     stable_argv[3] = "93";
@@ -281,7 +293,7 @@ test_exec_failure_isolation(const char *self)
     specs[0].max_restarts = 5;
     specs[1].name = "healthy-peer";
     specs[1].socket_path = stable_path;
-    specs[1].program = self;
+    specs[1].program = executable;
     specs[1].argv = stable_argv;
     specs[1].endpoint = 93;
 
