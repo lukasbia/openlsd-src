@@ -593,6 +593,7 @@ struct child_state {
     dev_t socket_dev;
     ino_t socket_ino;
     int socket_bound;
+    int disabled;
 };
 
 static void
@@ -749,20 +750,37 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
             }
         }
     }
-    for (i = 0; i < count && !failed; i++) {
+    for (i = 0; i < count; i++) {
         if (start_child(&specs[i], &states[i]) < 0) {
-            failure_errno = errno; failed = 1;
+            failure_errno = errno;
+            states[i].disabled = 1;
         }
     }
     while (!supervisor_stop && !failed) {
+        int any_active = 0;
+
         (void)clock_gettime(CLOCK_MONOTONIC, &now);
         for (i = 0; i < count; i++) {
             pid_t p;
+
+            if (states[i].disabled)
+                continue;
+            any_active = 1;
             if (states[i].pid == 0) {
                 if (states[i].next_start.tv_sec > now.tv_sec ||
-                    (states[i].next_start.tv_sec == now.tv_sec && states[i].next_start.tv_nsec > now.tv_nsec)) continue;
-                if (specs[i].max_restarts && states[i].restarts >= specs[i].max_restarts) { failure_errno = ELOOP; failed = 1; break; }
-                if (start_child(&specs[i], &states[i]) < 0) { failure_errno = errno; failed = 1; break; }
+                    (states[i].next_start.tv_sec == now.tv_sec && states[i].next_start.tv_nsec > now.tv_nsec))
+                    continue;
+                if (specs[i].max_restarts &&
+                    states[i].restarts >= specs[i].max_restarts) {
+                    /* Exhaust this service alone; peers keep running. */
+                    states[i].disabled = 1;
+                    continue;
+                }
+                if (start_child(&specs[i], &states[i]) < 0) {
+                    failure_errno = errno;
+                    states[i].disabled = 1;
+                    continue;
+                }
                 states[i].restarts++;
                 continue;
             }
@@ -778,6 +796,11 @@ microx_supervisor_run(const struct microx_service_spec *specs, size_t count)
                 states[i].next_start = now;
                 add_ms(&states[i].next_start, specs[i].restart_delay_ms ? specs[i].restart_delay_ms : 250);
             } else if (p < 0 && errno != EINTR) { failure_errno = errno; failed = 1; break; }
+        }
+        if (!any_active) {
+            failure_errno = ELOOP;
+            failed = 1;
+            break;
         }
         if (!supervisor_stop && !failed)
             (void)nanosleep(&delay, NULL);
