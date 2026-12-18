@@ -1,0 +1,6 @@
+OpenLSD modification notice
+
+The launchp directory and its source files are new OpenLSD additions to this
+modified FreeBSD-derived source tree. They are not unmodified upstream
+FreeBSD files. Existing FreeBSD and third-party files retain their original
+copyright and license notices.
