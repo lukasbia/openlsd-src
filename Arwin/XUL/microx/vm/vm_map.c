@@ -1868,6 +1868,8 @@ vm_map_findspace(vm_map_t map, vm_offset_t start, vm_size_t length)
 	 * Request must fit within min/max VM address and must avoid
 	 * address wrap.
 	 */
+	if (length > vm_map_max(map) - vm_map_min(map))
+		return (vm_map_max(map));
 	start = MAX(start, vm_map_min(map));
 	if (start >= vm_map_max(map) || length > vm_map_max(map) - start)
 		return (vm_map_max(map) - length + 1);
