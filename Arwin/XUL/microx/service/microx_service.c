@@ -292,6 +292,8 @@ wait_fd(int fd, short events, int timeout_ms)
         r = poll(&pfd, 1, remaining);
         if (r >= 0 || errno != EINTR)
             break;
+        if (supervisor_stop || service_stop)
+            return -1;
         if (timeout_ms < 0)
             continue;
         if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
