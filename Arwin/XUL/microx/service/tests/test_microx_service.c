@@ -91,7 +91,11 @@ static void worker_stop(int signo)
     int fd;
     (void)signo;
     fd = open(worker_marker, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd >= 0) { (void)write(fd, "stopped", 7); (void)close(fd); }
+    if (fd >= 0) {
+        if (write(fd, "stopped", 7) != 7)
+            _exit(1);
+        (void)close(fd);
+    }
     _exit(0);
 }
 static int serve_mode(int argc, char **argv, int fault)
@@ -114,7 +118,8 @@ static int serve_mode(int argc, char **argv, int fault)
             {
                 int fd = open(worker_marker, O_WRONLY | O_CREAT | O_TRUNC, 0600);
                 if (fd < 0) _exit(2);
-                (void)write(fd, "ready", 5);
+                if (write(fd, "ready", 5) != 5)
+                    _exit(2);
                 (void)close(fd);
             }
             for (;;) pause();
@@ -231,7 +236,19 @@ static int test_service_crash_isolation(const char *self)
         }
         (void)unlink(stable_path);
     }
-    { char stopped[8] = {0}; int fd = open(worker_path, O_RDONLY); if (fd < 0) { errno=ECHILD; return -1; } (void)read(fd, stopped, sizeof(stopped)); (void)close(fd); (void)unlink(worker_path); if (memcmp(stopped, "stopped", 7) != 0) { errno=ECHILD; return -1; } }
+    {
+        char stopped[8] = {0};
+        ssize_t count;
+        int fd = open(worker_path, O_RDONLY);
+        if (fd < 0) { errno = ECHILD; return -1; }
+        count = read(fd, stopped, sizeof(stopped));
+        (void)close(fd);
+        (void)unlink(worker_path);
+        if (count != 7 || memcmp(stopped, "stopped", 7) != 0) {
+            errno = ECHILD;
+            return -1;
+        }
+    }
     return 0;
 fail:
     (void)kill(supervisor, SIGTERM); (void)waitpid(supervisor, NULL, 0); return -1;
@@ -786,7 +803,7 @@ int main(int argc, char **argv)
         }
     }
     if (geteuid() == 0) {
-        char marker[128], socket_path[128], group_count[16] = {0};
+        char marker[128], socket_path[160], group_count[16] = {0};
         char bad_parent[128], bad_socket[160];
         char *group_argv[4];
         struct microx_service_spec group_spec, bad_parent_spec;
