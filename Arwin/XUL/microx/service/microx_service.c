@@ -530,7 +530,8 @@ microx_service_serve(const char *path, uint32_t endpoint,
     struct sockaddr_un sun;
     socklen_t len;
     struct stat st;
-    int listener, client, saved;
+    int listener, client, saved, flags, ready;
+    struct pollfd listener_poll;
     struct stat bound_socket;
     struct sigaction sa, old_int, old_term;
     int have_int = 0;
@@ -541,7 +542,9 @@ microx_service_serve(const char *path, uint32_t endpoint,
     if (errno != ENOENT) return -1;
     listener = socket(AF_UNIX, SOCK_SEQPACKET, 0);
     if (listener < 0) return -1;
-    if (set_cloexec(listener) < 0 || set_nosigpipe(listener) < 0) {
+    flags = fcntl(listener, F_GETFL, 0);
+    if (flags < 0 || fcntl(listener, F_SETFL, flags | O_NONBLOCK) < 0 ||
+        set_cloexec(listener) < 0 || set_nosigpipe(listener) < 0) {
         saved = errno; close(listener); errno = saved; return -1;
     }
     /*
@@ -586,32 +589,52 @@ microx_service_serve(const char *path, uint32_t endpoint,
         (void)sigaction(SIGINT, &old_int, NULL);
         close(listener); unlink_bound_socket(path, &bound_socket); errno = saved; return -1;
     }
+    listener_poll.fd = listener;
+    listener_poll.events = POLLIN;
     for (;;) {
-        client = accept(listener, NULL, NULL);
-        if (client < 0) {
-            if (errno == EINTR && !service_stop)
-                continue;
-            if (service_stop)
-                break;
-            saved = errno;
-            close(listener);
-            unlink_bound_socket(path, &bound_socket);
-            if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
-            (void)sigaction(SIGTERM, &old_term, NULL);
-            errno = saved;
-            return -1;
-        }
-        if (set_cloexec(client) == 0 && set_nosigpipe(client) == 0)
-            (void)handle_client(client, endpoint, handler, context);
-        close(client);
         if (service_stop)
             break;
+        listener_poll.revents = 0;
+        ready = poll(&listener_poll, 1, 250);
+        if (ready < 0) {
+            if (errno == EINTR)
+                continue;
+            saved = errno;
+            goto listener_fail;
+        }
+        if (ready == 0)
+            continue;
+        if ((listener_poll.revents & POLLIN) == 0) {
+            saved = EIO;
+            goto listener_fail;
+        }
+        client = accept(listener, NULL, NULL);
+        if (client < 0) {
+            if (errno == EINTR || errno == EAGAIN ||
+                errno == EWOULDBLOCK)
+                continue;
+            saved = errno;
+            goto listener_fail;
+        }
+        flags = fcntl(client, F_GETFL, 0);
+        if (flags >= 0 && fcntl(client, F_SETFL, flags & ~O_NONBLOCK) == 0 &&
+            set_cloexec(client) == 0 && set_nosigpipe(client) == 0)
+            (void)handle_client(client, endpoint, handler, context);
+        close(client);
     }
     close(listener);
     unlink_bound_socket(path, &bound_socket);
     if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
     (void)sigaction(SIGTERM, &old_term, NULL);
     return 0;
+
+listener_fail:
+    close(listener);
+    unlink_bound_socket(path, &bound_socket);
+    if (have_int) (void)sigaction(SIGINT, &old_int, NULL);
+    (void)sigaction(SIGTERM, &old_term, NULL);
+    errno = saved;
+    return -1;
 }
 
 int
