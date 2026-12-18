@@ -255,12 +255,12 @@ IOBusPCIResourceClose(struct IOBusPCIResource *resource)
     request.puu_lease_id = resource->lease_id;
     if (resource->lease_id != 0 &&
         ioctl(resource->fd, PCIOCUSERUNLEASE, &request) < 0) {
-        saved = errno;
-        (void)close(resource->fd);
-        resource->fd = -1;
-        resource->lease_id = 0;
-        resource->length = 0;
-        errno = saved;
+        /*
+         * Keep the descriptor and lease identifier live.  The caller may
+         * retry after a transient reset or resource-release failure; closing
+         * here would make cleanup depend on the cdevpriv destructor and lose
+         * the ability to report a successful explicit unlease.
+         */
         return -1;
     }
     if (close(resource->fd) < 0) {
