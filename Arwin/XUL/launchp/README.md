@@ -38,6 +38,11 @@ The configuration file must be root-owned and not group/world writable. The
 service is disabled by default. An unset or invalid executable fails without
 preventing the rest of the boot sequence from completing.
 
+`launchp_session_user` is intentionally distinct from `launchp_user`: FreeBSD
+`rc.subr` treats the latter as the account for the service command itself. The
+daemon must remain privileged to manage its supervisor pidfile; `daemon -u`
+drops privileges only for the interface process.
+
 ## Install and enable
 
 After building and installing the OpenLSD rc files, create the protected
