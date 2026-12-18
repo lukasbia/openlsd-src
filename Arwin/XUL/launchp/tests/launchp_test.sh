@@ -64,8 +64,8 @@ LAUNCHP_TEST_OUTPUT="$TESTDIR/output" \
 LAUNCHP_TEST_ENV_OUTPUT="$TESTDIR/env-output" \
 launchp_command="$TESTDIR/target" \
 launchp_args='--display :0 --safe-mode' \
-launchp_env='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
-export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT launchp_command launchp_args launchp_env
+launchp_environment='DISPLAY=:0 XDG_RUNTIME_DIR=/tmp/launchp-session' \
+export LAUNCHP_TEST_OUTPUT LAUNCHP_TEST_ENV_OUTPUT launchp_command launchp_args launchp_environment
 
 sh "$LAUNCHP" start
 printf '%s\n' '--display' ':0' '--safe-mode' > "$TESTDIR/expected"
@@ -74,7 +74,7 @@ printf '%s\n' ":0" "/tmp/launchp-session" > "$TESTDIR/expected-env"
 cmp "$TESTDIR/expected-env" "$TESTDIR/env-output" || fail "session environment was not applied"
 
 for invalid_env in '1BAD=value' 'launchp_command=/bin/true' '__launchp_ifs=changed'; do
-	if launchp_env="$invalid_env" launchp_command="$TESTDIR/target" sh "$LAUNCHP" start >/dev/null 2>&1; then
+	if launchp_environment="$invalid_env" launchp_command="$TESTDIR/target" sh "$LAUNCHP" start >/dev/null 2>&1; then
 		fail "accepted invalid or reserved environment assignment: $invalid_env"
 	else
 		status=$?
