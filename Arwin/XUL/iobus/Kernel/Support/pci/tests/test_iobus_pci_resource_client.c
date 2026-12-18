@@ -43,7 +43,7 @@ main(void)
     IOBusPCIResourceInit(&unopened);
     failures += expect_error("failed open preserves initialized handle",
         IOBusPCIResourceOpenFD(&unopened, resource.fd, 0, 0, 0, 0, 0,
-            0, IOBUS_PCI_RESOURCE_READ_ONLY, &value), ENOTTY) != 0;
+            IOBUS_PCI_RESOURCE_READ_ONLY, &value), ENOTTY) != 0;
     if (unopened.fd != -1 || unopened.lease_id != 0 ||
         unopened.length != 0) {
         fprintf(stderr, "failed open corrupted the initialized handle\n");
@@ -52,7 +52,7 @@ main(void)
 
     failures += expect_error("open refuses an active resource handle",
         IOBusPCIResourceOpenFD(&resource, resource.fd, 0, 0, 0, 0, 0,
-            0, IOBUS_PCI_RESOURCE_READ_ONLY, &value), EBUSY) != 0;
+            IOBUS_PCI_RESOURCE_READ_ONLY, &value), EBUSY) != 0;
     if (fcntl(resource.fd, F_GETFD) < 0) {
         perror("active resource descriptor was lost");
         failures++;
