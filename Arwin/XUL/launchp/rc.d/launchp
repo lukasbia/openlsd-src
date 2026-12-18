@@ -17,6 +17,14 @@ load_rc_config "$name"
 : ${launchp_enable:="NO"}
 : ${launchp_config:="/usr/local/etc/launchp.conf"}
 
+case $launchp_config in
+/*) ;;
+*)
+	echo "launchp: configuration path must be absolute" >&2
+	exit 78
+	;;
+esac
+
 if [ -f "$launchp_config" ]; then
 	_config_owner=$(stat -f '%u' "$launchp_config" 2>/dev/null) || {
 		echo "launchp: cannot inspect configuration owner" >&2
