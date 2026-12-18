@@ -1961,7 +1961,9 @@ smmu_ctx_free(device_t dev, struct iommu_ctx *ioctx)
 		}
 	}
 
+	IOMMU_DOMAIN_LOCK(&ctx->domain->iodom);
 	LIST_REMOVE(ctx, next);
+	IOMMU_DOMAIN_UNLOCK(&ctx->domain->iodom);
 
 	free(ctx, M_SMMU);
 }
