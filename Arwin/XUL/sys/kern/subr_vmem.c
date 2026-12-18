@@ -929,7 +929,8 @@ vmem_add1(vmem_t *vm, vmem_addr_t addr, vmem_size_t size, int type)
 		 */
 		btprev = TAILQ_LAST(&vm->vm_seglist, vmem_seglist);
 		if ((!bt_isbusy(btprev) && !bt_isfree(btprev)) ||
-		    btprev->bt_start + btprev->bt_size != addr)
+		    (btprev->bt_size > (vmem_size_t)-1 - btprev->bt_start ||
+		    btprev->bt_start + btprev->bt_size != addr))
 			btprev = NULL;
 	} else {
 		btprev = NULL;
@@ -1268,6 +1269,7 @@ retry:
 	if ((next = TAILQ_NEXT(cursor, bt_seglist)) != NULL &&
 	    (prev = TAILQ_PREV(cursor, vmem_seglist, bt_seglist)) != NULL &&
 	    next->bt_type == BT_TYPE_FREE && prev->bt_type == BT_TYPE_FREE &&
+	    prev->bt_size <= (vmem_size_t)-1 - prev->bt_start &&
 	    prev->bt_start + prev->bt_size == next->bt_start) {
 		prev->bt_size += next->bt_size;
 		bt_remfree(vm, next);
@@ -1291,7 +1293,7 @@ retry:
 	 */
 	if (error == 0) {
 		TAILQ_REMOVE(&vm->vm_seglist, cursor, bt_seglist);
-		for (; bt != NULL && bt->bt_start < *addrp + size;
+		for (; bt != NULL && bt->bt_start <= *addrp + (size - 1);
 		    bt = TAILQ_NEXT(bt, bt_seglist))
 			;
 		if (bt != NULL)
