@@ -26,6 +26,7 @@ on:
   pull_request:
     paths:
       - "Arwin/XUL/microx/**"
+      - "Arwin/XUL/launchp/**"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIBroker*"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIResourceClient.*"
       - "Arwin/XUL/sys/sys/pciio.h"
@@ -46,8 +47,8 @@ jobs:
         run: make -C Arwin/XUL/microx/service all
       - name: Build example service
         run: make -C Arwin/XUL/microx/service example_echo_service
-      - name: Build launchp disk application daemon and client
-        run: make -C Arwin/XUL/launchp all
+      - name: Build and test launchp disk application daemon and client
+        run: make -C Arwin/XUL/launchp test
       - name: Check rc script syntax
         run: sh -n Arwin/XUL/libexec/rc/rc.d/microx
       - name: Run IPC and supervisor tests
@@ -76,4 +77,4 @@ jobs:
           run: |
             gmake -C Arwin/XUL/microx/service clean all
             gmake -C Arwin/XUL/microx/service test
-            gmake -C Arwin/XUL/launchp clean all
+            gmake -C Arwin/XUL/launchp clean test
