@@ -66,6 +66,7 @@ SUBDIR=	apply \
 	ktrace \
 	ktrdump \
 	lam \
+	launchpctl \
 	ldd \
 	leave \
 	less \
