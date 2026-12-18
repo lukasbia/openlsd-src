@@ -26,22 +26,23 @@ if [ -f "$launchp_config" ]; then
 		echo "launchp: cannot inspect configuration permissions" >&2
 		exit 78
 	}
-	case $_config_owner:$_config_mode in
-	0:*[!0-7]*|'':*)
-		echo "launchp: invalid configuration ownership or mode" >&2
+	case $_config_mode in
+	''|*[!0-7]*)
+		echo "launchp: invalid configuration mode" >&2
 		exit 78
 		;;
-	0:*)
-		if [ $((_config_mode & 022)) -ne 0 ]; then
-			echo "launchp: configuration must not be group/world writable" >&2
-			exit 78
-		fi
-		;;
+	esac
+	case $_config_owner in
+	0) ;;
 	*)
 		echo "launchp: configuration must be owned by root" >&2
 		exit 78
 		;;
 	esac
+	if [ $(((0$_config_mode) & 022)) -ne 0 ]; then
+		echo "launchp: configuration must not be group/world writable" >&2
+		exit 78
+	fi
 	. "$launchp_config"
 fi
 
