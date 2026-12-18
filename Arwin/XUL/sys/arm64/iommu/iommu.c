@@ -72,6 +72,7 @@ static MALLOC_DEFINE(M_IOMMU, "IOMMU", "IOMMU framework");
 #define dprintf(fmt, ...)
 
 static struct sx iommu_sx;
+static struct sx iommu_ctx_sx;
 
 struct iommu_entry {
 	struct iommu_unit *iommu;
@@ -192,6 +193,7 @@ iommu_ctx_alloc(device_t requester, struct iommu_domain *iodom, bool disabled)
 		return (NULL);
 
 	ioctx->domain = iodom;
+	ioctx->refs = 1;
 
 	return (ioctx);
 }
@@ -294,19 +296,19 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 		return (NULL);
 	}
 
-	/*
-	 * In our current configuration we have a domain per each ctx,
-	 * so allocate a domain first.
-	 */
+	sx_xlock(&iommu_ctx_sx);
+	/* Each requester receives its own translation domain. */
 	iodom = iommu_domain_alloc(iommu);
 	if (iodom == NULL) {
 		device_printf(dev, "%s can't allocate domain.\n", __func__);
+		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
 	}
 
 	ioctx = iommu_ctx_alloc(dev, iodom, false);
 	if (ioctx == NULL) {
 		iommu_domain_free(iodom);
+		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
 	}
 
@@ -315,17 +317,22 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 	error = IOMMU_OFW_MD_DATA(iommu->dev, ioctx, cells, ncells);
 	if (error) {
 		device_printf(dev, "%s can't set MD data\n", __func__);
-		return (NULL);
+		goto fail;
 	}
 
 	error = iommu_ctx_init(dev, ioctx);
-	if (error) {
-		IOMMU_CTX_FREE(iommu->dev, ioctx);
-		iommu_domain_free(iodom);
-		return (NULL);
-	}
+	if (error)
+		goto fail;
 
+	sx_xunlock(&iommu_ctx_sx);
 	return (ioctx);
+
+fail:
+	IOMMU_LOCK(iommu);
+	iommu_free_ctx_locked(iommu, ioctx);
+	iommu_domain_free(iodom);
+	sx_xunlock(&iommu_ctx_sx);
+	return (NULL);
 }
 #endif
 
@@ -337,10 +344,13 @@ iommu_get_ctx(struct iommu_unit *iommu, device_t requester,
 	struct iommu_ctx *ioctx;
 	int error;
 
+	sx_xlock(&iommu_ctx_sx);
 	IOMMU_LOCK(iommu);
 	ioctx = IOMMU_CTX_LOOKUP(iommu->dev, requester);
-	if (ioctx) {
+	if (ioctx != NULL) {
+		ioctx->refs++;
 		IOMMU_UNLOCK(iommu);
+		sx_xunlock(&iommu_ctx_sx);
 		return (ioctx);
 	}
 	IOMMU_UNLOCK(iommu);
@@ -350,22 +360,27 @@ iommu_get_ctx(struct iommu_unit *iommu, device_t requester,
 	 * So allocate a domain first.
 	 */
 	iodom = iommu_domain_alloc(iommu);
-	if (iodom == NULL)
+	if (iodom == NULL) {
+		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
+	}
 
 	ioctx = iommu_ctx_alloc(requester, iodom, disabled);
 	if (ioctx == NULL) {
 		iommu_domain_free(iodom);
+		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
 	}
 
 	error = iommu_ctx_init(requester, ioctx);
 	if (error) {
-		IOMMU_CTX_FREE(iommu->dev, ioctx);
-		iommu_domain_free(iodom);
+		IOMMU_LOCK(iommu);
+		iommu_free_ctx_locked(iommu, ioctx);
+		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
 	}
 
+	sx_xunlock(&iommu_ctx_sx);
 	return (ioctx);
 }
 
@@ -376,6 +391,13 @@ iommu_free_ctx_locked(struct iommu_unit *iommu, struct iommu_ctx *ioctx)
 	int error;
 
 	IOMMU_ASSERT_LOCKED(iommu);
+	KASSERT(ioctx->refs >= 1, ("IOMMU context %p has no references",
+	    ioctx));
+	if (ioctx->refs > 1) {
+		ioctx->refs--;
+		IOMMU_UNLOCK(iommu);
+		return;
+	}
 
 	tag = ioctx->tag;
 
@@ -507,6 +529,7 @@ iommu_init(void)
 {
 
 	sx_init(&iommu_sx, "IOMMU list");
+	sx_init(&iommu_ctx_sx, "IOMMU context creation");
 }
 
 SYSINIT(iommu, SI_SUB_DRIVERS, SI_ORDER_FIRST, iommu_init, NULL);
