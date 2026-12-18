@@ -48,6 +48,14 @@ main(void)
 
     assert(IOBusPCIEncodeEnumeration(wire, sizeof(wire), source, 2,
         2, 77, 0, &written) == 0);
+    source[1].device = 32;
+    assert(IOBusPCIEncodeEnumeration(wire, sizeof(wire), source, 2,
+        2, 77, 0, &written) < 0 && errno == EINVAL);
+    source[1].device = 0;
+    wire[IOBUS_PCI_REPLY_HEADER_SIZE + IOBUS_PCI_DEVICE_WIRE_SIZE + 5] = 32;
+    assert(IOBusPCIDecodeEnumeration(wire, written, result, 2, &count,
+        &next, &generation, &done) < 0 && errno == EPROTO);
+    wire[IOBUS_PCI_REPLY_HEADER_SIZE + IOBUS_PCI_DEVICE_WIRE_SIZE + 5] = 0;
     assert(IOBusPCIDecodeEnumeration(wire, written, result, 2, &count,
         &next, &generation, &done) == 0);
     assert(count == 2 && next == 2 && generation == 77 && !done);
