@@ -782,18 +782,26 @@ test_reject_writable_socket_directory(void)
 static int
 wait_for_signal(const char *path)
 {
-    char pid_text[32];
-    int fd, length;
+    char pid_text[32], temporary[PATH_MAX];
+    int fd, length, saved;
 
-    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    length = snprintf(temporary, sizeof(temporary), "%s.%ld.tmp",
+        path, (long)getpid());
+    if (length <= 0 || (size_t)length >= sizeof(temporary))
+        return 2;
+    fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (fd < 0)
         return 2;
     length = snprintf(pid_text, sizeof(pid_text), "%ld", (long)getpid());
-    if (length <= 0 || write(fd, pid_text, (size_t)length) != length) {
+    if (length <= 0 || (size_t)length >= sizeof(pid_text) ||
+        write(fd, pid_text, (size_t)length) != length || close(fd) < 0 ||
+        rename(temporary, path) < 0) {
+        saved = errno;
         (void)close(fd);
+        (void)unlink(temporary);
+        errno = saved;
         return 2;
     }
-    (void)close(fd);
     for (;;)
         (void)pause();
 }
@@ -930,12 +938,22 @@ test_supervisor_unblocks_shutdown(const char *self)
     }
     length = read(fd, pid_text, sizeof(pid_text) - 1);
     (void)close(fd);
-    service_pid = length > 0 ? (pid_t)strtol(pid_text, NULL, 10) : -1;
-    if (service_pid <= 0 || kill(supervisor, SIGTERM) < 0 ||
+    {
+        char *end;
+        long parsed;
+
+        errno = 0;
+        parsed = length > 0 ? strtol(pid_text, &end, 10) : -1;
+        if (length <= 0 || errno != 0 || end == pid_text || *end != '\\0' ||
+            parsed <= 1 || parsed > INT_MAX)
+            parsed = -1;
+        service_pid = (pid_t)parsed;
+    }
+    if (service_pid <= 1 || kill(supervisor, SIGTERM) < 0 ||
         wait_child_bounded(supervisor, &status) < 0) {
         int saved = errno;
 
-        if (service_pid > 0)
+        if (service_pid > 1)
             (void)kill(-service_pid, SIGKILL);
         (void)kill(supervisor, SIGKILL);
         (void)waitpid(supervisor, NULL, 0);
@@ -963,7 +981,7 @@ report_signal_mask(const char *path)
 
     if (sigprocmask(SIG_SETMASK, NULL, &current) < 0)
         return 2;
-    value = sigismember(&current, SIGTERM) == 1 ? "blocked" : "clear";
+    value = sigismember(&current, SIGUSR1) == 1 ? "blocked" : "clear";
     fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd < 0)
         return 2;
@@ -1007,7 +1025,7 @@ test_child_signal_mask(const char *self)
         sigset_t blocked;
 
         sigemptyset(&blocked);
-        sigaddset(&blocked, SIGTERM);
+        sigaddset(&blocked, SIGUSR1);
         if (sigprocmask(SIG_BLOCK, &blocked, NULL) < 0)
             _exit(2);
         _exit(microx_supervisor_run(&spec, 1) < 0 && errno == ELOOP ?
