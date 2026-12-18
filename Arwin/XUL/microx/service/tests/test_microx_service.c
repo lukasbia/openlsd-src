@@ -602,6 +602,7 @@ test_reject_foreign_client_uid(void)
     if (client == 0) {
         ssize_t received;
 
+        (void)signal(SIGPIPE, SIG_IGN);
         if (setgid((gid_t)65534) < 0 || setuid((uid_t)65534) < 0)
             _exit(2);
         memset(&address, 0, sizeof(address));
