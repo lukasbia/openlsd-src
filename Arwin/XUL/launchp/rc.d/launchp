@@ -75,7 +75,7 @@ launchp_load_config()
 # Never let a broken or missing config prevent an already-running service
 # from being stopped or its pidfile from being inspected.
 case ${1:-} in
-stop|status|poll|rcvar|enabled|describe)
+*stop|*status|poll|rcvar|enabled|describe)
 	;;
 *)
 	launchp_load_config || exit $?
