@@ -80,7 +80,7 @@ jobs:
             sh -n Arwin/XUL/launchp/rc.d/launchp
             sh -n Arwin/XUL/launchp/tests/launchp_test.sh
             sh Arwin/XUL/launchp/tests/launchp_test.sh
-            su -m launchptest -c 'TMPDIR=/tmp sh Arwin/XUL/launchp/tests/launchp_test.sh'
+            timeout 30 su -m launchptest -c 'TMPDIR=/tmp sh Arwin/XUL/launchp/tests/launchp_test.sh'
             install -d -o root -g wheel -m 755 /usr/local/sbin /usr/local/etc
             install -o root -g wheel -m 555 Arwin/XUL/launchp/launchp /usr/local/sbin/launchp
             install -o root -g wheel -m 555 Arwin/XUL/launchp/rc.d/launchp /etc/rc.d/launchp
