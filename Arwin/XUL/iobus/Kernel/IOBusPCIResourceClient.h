@@ -38,6 +38,8 @@ int IOBusPCIResourceRead(struct IOBusPCIResource *resource,
     uint64_t offset, uint32_t width, uint64_t *value);
 int IOBusPCIResourceWrite(struct IOBusPCIResource *resource,
     uint64_t offset, uint32_t width, uint64_t value);
+/* On unlease failure, Close returns -1 and preserves the live handle so the
+ * caller can retry.  The resource is cleared only after successful cleanup. */
 int IOBusPCIResourceClose(struct IOBusPCIResource *resource);
 
 #endif
