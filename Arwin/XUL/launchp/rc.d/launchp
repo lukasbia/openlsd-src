@@ -4,7 +4,7 @@
 # REQUIRE: LOGIN
 # KEYWORD: shutdown
 #
-# Start the configured OpenLSD user interface after base services are ready.
+# Start the configured OpenLSD interface after base services are ready.
 # The interface is always run as a configured non-root account.
 
 . /etc/rc.subr
@@ -17,7 +17,31 @@ load_rc_config "$name"
 : ${launchp_enable:="NO"}
 : ${launchp_config:="/usr/local/etc/launchp.conf"}
 
-if [ -r "$launchp_config" ]; then
+if [ -f "$launchp_config" ]; then
+	_config_owner=$(stat -f '%u' "$launchp_config" 2>/dev/null) || {
+		echo "launchp: cannot inspect configuration owner" >&2
+		exit 78
+	}
+	_config_mode=$(stat -f '%Lp' "$launchp_config" 2>/dev/null) || {
+		echo "launchp: cannot inspect configuration permissions" >&2
+		exit 78
+	}
+	case $_config_owner:$_config_mode in
+	0:*[!0-7]*|'':*)
+		echo "launchp: invalid configuration ownership or mode" >&2
+		exit 78
+		;;
+	0:*)
+		if [ $((_config_mode & 022)) -ne 0 ]; then
+			echo "launchp: configuration must not be group/world writable" >&2
+			exit 78
+		fi
+		;;
+	*)
+		echo "launchp: configuration must be owned by root" >&2
+		exit 78
+		;;
+	esac
 	. "$launchp_config"
 fi
 
@@ -27,13 +51,11 @@ fi
 
 command="/usr/sbin/daemon"
 pidfile="/var/run/launchp.pid"
-command_args="-P $pidfile -u $launchp_user -r -R 5 -C 10 /usr/local/sbin/launchp start"
-
-export launchp_command launchp_args
+command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
 
 launchp_prestart()
 {
-	if [ -z "$launchp_user" ] || [ "$launchp_user" = "root" ]; then
+	if [ -z "$launchp_user" ]; then
 		echo "launchp: set launchp_user to an existing non-root account" >&2
 		return 1
 	fi
@@ -43,10 +65,16 @@ launchp_prestart()
 		return 1
 		;;
 	esac
-	if ! id -u "$launchp_user" >/dev/null 2>&1; then
-		echo "launchp: unknown user: $launchp_user" >&2
+	launchp_uid=$(id -u "$launchp_user" 2>/dev/null) || {
+		echo "launchp: unknown account: $launchp_user" >&2
 		return 1
-	fi
+	}
+	case $launchp_uid in
+	''|*[!0-9]*|0)
+		echo "launchp: interface account must have a non-zero numeric UID" >&2
+		return 1
+		;;
+	esac
 	case $launchp_command in
 	/*) ;;
 	*)
