@@ -37,6 +37,7 @@ SUBDIR=	adduser \
 	iostat \
 	iovctl \
 	kldxref \
+	launchp \
 	mailwrapper \
 	makefs \
 	memcontrol \
