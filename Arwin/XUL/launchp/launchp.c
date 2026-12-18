@@ -21,7 +21,7 @@
 extern char **environ;
 
 #define MANIFEST_MAX 4096
-#define DEFAULT_APPS "/Applications";
+#define DEFAULT_APPS "/Applications"
 
 static int
 valid_id(const char *id)
