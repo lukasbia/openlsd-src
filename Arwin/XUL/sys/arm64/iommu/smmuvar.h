@@ -65,6 +65,7 @@ struct smmu_ctx {
 	LIST_ENTRY(smmu_ctx)		next;
 	device_t			dev;
 	bool				bypass;
+	bool				ste_initialized;
 	int				sid;
 	uint16_t			vendor;
 	uint16_t			device;
