@@ -177,6 +177,7 @@ struct smmu_softc {
 	struct mtx			asid_set_mutex;
 	struct smmu_unit		unit;
 	uintptr_t			xref;
+	bool				iommu_registered;
 };
 
 MALLOC_DECLARE(M_SMMU);
