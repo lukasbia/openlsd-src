@@ -1929,6 +1929,7 @@ smmu_ctx_init(device_t dev, struct iommu_ctx *ioctx)
 	 */
 
 	smmu_init_ste(sc, domain->cd, ctx->sid, ctx->bypass);
+	ctx->ste_initialized = true;
 
 	if (is_pci_device((ctx->dev)))
 		if (iommu_is_buswide_ctx(iodom->iommu, pci_get_bus(ctx->dev)))
@@ -1948,7 +1949,8 @@ smmu_ctx_free(device_t dev, struct iommu_ctx *ioctx)
 	sc = device_get_softc(dev);
 	ctx = (struct smmu_ctx *)ioctx;
 
-	smmu_deinit_ste(sc, ctx->sid);
+	if (ctx->ste_initialized)
+		smmu_deinit_ste(sc, ctx->sid);
 
 	LIST_REMOVE(ctx, next);
 
