@@ -8,6 +8,10 @@ on:
     paths:
       - "Arwin/XUL/microx/**"
       - "Arwin/XUL/launchp/**"
+      - "Arwin/XUL/usr.sbin/Makefile"
+      - "Arwin/XUL/usr.sbin/launchp/**"
+      - "Arwin/XUL/usr.bin/Makefile"
+      - "Arwin/XUL/usr.bin/launchpctl/**"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIBroker*"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIResourceClient.*"
       - "Arwin/XUL/sys/sys/pciio.h"
@@ -27,6 +31,10 @@ on:
     paths:
       - "Arwin/XUL/microx/**"
       - "Arwin/XUL/launchp/**"
+      - "Arwin/XUL/usr.sbin/Makefile"
+      - "Arwin/XUL/usr.sbin/launchp/**"
+      - "Arwin/XUL/usr.bin/Makefile"
+      - "Arwin/XUL/usr.bin/launchpctl/**"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIBroker*"
       - "Arwin/XUL/iobus/Kernel/IOBusPCIResourceClient.*"
       - "Arwin/XUL/sys/sys/pciio.h"
@@ -78,3 +86,5 @@ jobs:
             gmake -C Arwin/XUL/microx/service clean all
             gmake -C Arwin/XUL/microx/service test
             gmake -C Arwin/XUL/launchp clean test
+            make -C Arwin/XUL/usr.sbin/launchp clean all
+            make -C Arwin/XUL/usr.bin/launchpctl clean all
