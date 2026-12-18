@@ -3456,7 +3456,8 @@ vm_map_wire_user_count_add(u_long npages)
 
 	wired = vm_user_wire_count;
 	do {
-		if (npages + wired > vm_page_max_user_wired)
+		if (wired > vm_page_max_user_wired ||
+		    npages > vm_page_max_user_wired - wired)
 			return (false);
 	} while (!atomic_fcmpset_long(&vm_user_wire_count, &wired,
 	    npages + wired));
@@ -3937,7 +3938,10 @@ vm_map_entry_delete(vm_map_t map, vm_map_entry_t entry)
 		    (entry->eflags & MAP_ENTRY_NEEDS_COPY),
 		    ("OVERCOMMIT vm_map_entry_delete: both cred %p", entry));
 		offidxstart = OFF_TO_IDX(entry->offset);
-		offidxend = offidxstart + atop(size);
+		if (atop(size) > (vm_pindex_t)-1 - offidxstart)
+			offidxend = (vm_pindex_t)-1;
+		else
+			offidxend = offidxstart + atop(size);
 		VM_OBJECT_WLOCK(object);
 		if (object->ref_count != 1 &&
 		    ((object->flags & OBJ_ONEMAPPING) != 0 ||
@@ -4605,7 +4609,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
     vm_size_t growsize, vm_prot_t prot, vm_prot_t max, int cow)
 {
 	vm_map_entry_t gap_entry, new_entry, prev_entry;
-	vm_offset_t bot, gap_bot, gap_top, top;
+	vm_offset_t bot, gap_bot, gap_top, stack_end, top;
 	vm_size_t init_ssize, sgp;
 	int rv;
 
@@ -4613,8 +4617,14 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	    ("New mapping is not a stack"));
 
 	if (max_ssize == 0 ||
-	    !vm_map_range_valid(map, addrbos, addrbos + max_ssize))
+	    max_ssize > (vm_offset_t)-1 - addrbos)
 		return (KERN_INVALID_ADDRESS);
+	stack_end = addrbos + max_ssize;
+	if (!vm_map_range_valid(map, addrbos, stack_end))
+		return (KERN_INVALID_ADDRESS);
+	if (stack_guard_page < 0 ||
+	    (vm_size_t)stack_guard_page > (vm_size_t)-1 / PAGE_SIZE)
+		return (KERN_INVALID_ARGUMENT);
 	sgp = ((curproc->p_flag2 & P2_STKGAP_DISABLE) != 0 ||
 	    (curproc->p_fctl0 & NT_FREEBSD_FCTL_STKGAP_DISABLE) != 0) ? 0 :
 	    (vm_size_t)stack_guard_page * PAGE_SIZE;
@@ -4622,7 +4632,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 		return (KERN_INVALID_ARGUMENT);
 
 	init_ssize = growsize;
-	if (max_ssize < init_ssize + sgp)
+	if (init_ssize > max_ssize - sgp)
 		init_ssize = max_ssize - sgp;
 
 	/* If addr is already mapped, no go */
@@ -4632,7 +4642,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	/*
 	 * If we can't accommodate max_ssize in the current mapping, no go.
 	 */
-	if (vm_map_entry_succ(prev_entry)->start < addrbos + max_ssize)
+	if (vm_map_entry_succ(prev_entry)->start < stack_end)
 		return (KERN_NO_SPACE);
 
 	/*
@@ -4643,7 +4653,7 @@ vm_map_stack_locked(vm_map_t map, vm_offset_t addrbos, vm_size_t max_ssize,
 	 * and cow to be 0.  Possibly we should eliminate these as input
 	 * parameters, and just pass these values here in the insert call.
 	 */
-	bot = addrbos + max_ssize - init_ssize;
+	bot = stack_end - init_ssize;
 	top = bot + init_ssize;
 	gap_bot = addrbos;
 	gap_top = bot;
