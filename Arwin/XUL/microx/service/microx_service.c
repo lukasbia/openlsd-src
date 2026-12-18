@@ -379,8 +379,13 @@ send_packet(int fd, uint16_t type, uint32_t endpoint, uint64_t id,
             MSG_NOSIGNAL | MSG_DONTWAIT);
         if (n >= 0)
             break;
-        if (errno == EINTR)
+        if (errno == EINTR) {
+            if (supervisor_stop || service_stop) {
+                free(packet);
+                return -1;
+            }
             continue;
+        }
         if (errno != EAGAIN && errno != EWOULDBLOCK) {
             free(packet);
             return -1;
