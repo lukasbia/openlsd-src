@@ -15,6 +15,9 @@ launchp: launchp.c $(MICROX_DIR)/microx_service.c $(MICROX_DIR)/microx_service.h
 launchpctl: launchpctl.c $(MICROX_DIR)/microx_service.c $(MICROX_DIR)/microx_service.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) launchpctl.c $(MICROX_DIR)/microx_service.c -o $@
 
+test: all
+	sh tests/test_launchp.sh
+
 install: all
 	install -d $(DESTDIR)$(SBINDIR) $(DESTDIR)$(BINDIR)
 	install -m 0755 launchp $(DESTDIR)$(SBINDIR)/launchp
@@ -23,4 +26,4 @@ install: all
 clean:
 	rm -f launchp launchpctl
 
-.PHONY: all install clean
+.PHONY: all test install clean
