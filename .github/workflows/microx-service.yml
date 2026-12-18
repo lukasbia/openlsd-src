@@ -86,6 +86,11 @@ jobs:
             gmake -C Arwin/XUL/microx/service clean all
             gmake -C Arwin/XUL/microx/service test
             gmake -C Arwin/XUL/launchp clean all
-            su -m -s /bin/sh nobody -c 'sh Arwin/XUL/launchp/tests/test_launchp.sh'
+            if Arwin/XUL/launchp/launchp -s /tmp/launchp-root-test.sock; then
+              echo "launchp unexpectedly accepted root execution" >&2
+              exit 1
+            fi
+            pw useradd launchptest -s /bin/sh -d /tmp/launchptest -m
+            su -m launchptest -c 'sh Arwin/XUL/launchp/tests/test_launchp.sh'
             make -m "$PWD/Arwin/XUL/share/mk" -C Arwin/XUL/usr.sbin/launchp SRCTOP="$PWD/Arwin/XUL" clean all
             make -m "$PWD/Arwin/XUL/share/mk" -C Arwin/XUL/usr.bin/launchpctl SRCTOP="$PWD/Arwin/XUL" clean all
