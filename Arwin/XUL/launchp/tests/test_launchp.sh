@@ -93,4 +93,28 @@ if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Missing >/dev/n
     echo "missing application unexpectedly launched" >&2
     exit 1
 fi
+
+# A full-size reply buffer verifies the daemon returns an IPC error frame,
+# not a successful reply containing an uninitialized payload.
+cat > "$TMP/error_probe.c" <<'EOF'
+#include "microx_service.h"
+#include "launchp_protocol.h"
+#include <errno.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    struct launchp_request request;
+    unsigned char reply[MICROX_IPC_MAX_PAYLOAD];
+    size_t reply_size = sizeof(reply);
+    if (argc != 2) return 2;
+    memset(&request, 0, sizeof(request));
+    strcpy(request.app_id, "Missing");
+    if (microx_call(argv[1], LAUNCHP_ENDPOINT, &request, sizeof(request),
+        reply, &reply_size, 5000) == 0) return 1;
+    return errno == ENOENT ? 0 : 3;
+}
+EOF
+\${CC:-cc} -Wall -Wextra -Werror -I"$LAUNCHP_DIR/../microx/service" \
+    -I"$LAUNCHP_DIR" "$TMP/error_probe.c" \
+    "$LAUNCHP_DIR/../microx/service/microx_service.c" -o "$TMP/error_probe"
+"$TMP/error_probe" "$TMP/runtime/launchp.sock"
 echo "launchp disk application smoke test: PASS"
