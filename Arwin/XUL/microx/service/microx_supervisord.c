@@ -135,6 +135,9 @@ load_config(const char *path, struct loaded_config *config)
                 continue;
             }
             do {
+                /* A comment may follow a complete record on the same line. */
+                if (token[0] == '#')
+                    break;
                 if (count == MICROX_CONFIG_MAX_ARGS) {
                     free(owned_line);
                     errno = E2BIG;
@@ -143,6 +146,10 @@ load_config(const char *path, struct loaded_config *config)
                 tokens[count++] = token;
                 token = strtok_r(NULL, " \t\r\n", &saveptr);
             } while (token != NULL);
+            if (count == 0) {
+                free(owned_line);
+                continue;
+            }
 
             if (count < 6 || config->count == MICROX_CONFIG_MAX_SERVICES ||
                 tokens[0][0] == '\0' || tokens[2][0] != '/' ||
