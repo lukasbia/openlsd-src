@@ -89,6 +89,16 @@ while [ ! -f "$TMP/started" ]; do
     sleep 0.05
 done
 
+# Never honor set-user-ID or set-group-ID bits from an application bundle.
+rm -f "$TMP/started"
+chmod 4755 "$TMP/Applications/Smoke.app/bin/smoke"
+if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Smoke >/dev/null 2>&1; then
+    echo "set-ID application unexpectedly launched" >&2
+    exit 1
+fi
+[ ! -e "$TMP/started" ] || { echo "set-ID application was executed" >&2; exit 1; }
+chmod 755 "$TMP/Applications/Smoke.app/bin/smoke"
+
 if XDG_RUNTIME_DIR="$TMP/runtime" "$LAUNCHP_DIR/launchpctl" open Missing >/dev/null 2>&1; then
     echo "missing application unexpectedly launched" >&2
     exit 1
