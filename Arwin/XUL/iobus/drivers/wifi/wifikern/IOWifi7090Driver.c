@@ -34,6 +34,7 @@ struct IOWifi7090BackendSlot {
 };
 
 struct IOWifi7090Instance {
+	struct mtx lock;
 	struct IOWifi7090Device device;
 	const struct IOWifi7090Backend *backend;
 	struct IOWifi7090BackendSlot *slot;
@@ -335,6 +336,7 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 
 		instance = malloc(sizeof(*instance), M_IOWIFI7090,
 		    M_WAITOK | M_ZERO);
+		mtx_init(&instance->lock, "iowifi7090 instance", NULL, MTX_DEF);
 		instance->device = *device;
 		instance->backend = slot->backend;
 		instance->slot = slot;
@@ -342,6 +344,7 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 		error = instance->backend->attach(instance,
 		    &instance->backend_context);
 		if (error != 0) {
+			mtx_destroy(&instance->lock);
 			iowifi7090_backend_release(slot);
 			free(instance, M_IOWIFI7090);
 			return (error);
@@ -353,6 +356,17 @@ IOWifi7090Attach(const struct IOWifi7090Device *device,
 	return (ENXIO);
 }
 
+/*
+ * Lifecycle and data-path entry points take the per-instance mutex before
+ * inspecting state or calling a backend.  MTX_DEF is intentional: chipset
+ * callbacks may sleep while stopping queues, draining tasks, or touching
+ * firmware/USB control paths.
+ *
+ * The bus frontend must still prevent new API entrants once detach begins and
+ * must keep the instance pointer alive until in-flight callers have returned.
+ * The mutex serializes operations; it is not a substitute for frontend
+ * object-lifetime management.
+ */
 int
 IOWifi7090Detach(struct IOWifi7090Instance *instance)
 {
@@ -361,40 +375,53 @@ IOWifi7090Detach(struct IOWifi7090Instance *instance)
 	if (instance == NULL)
 		return (0);
 
+	mtx_lock(&instance->lock);
 	/*
-	 * Never free backend state while the device may still be running or
-	 * chipset teardown is incomplete. Keep the instance and backend reference
-	 * alive so the frontend can retry any failed teardown stage.
-	 */
-	/*
-	 * A bus detach may arrive while the device is suspended.  Stop() is
-	 * deliberately rejected in that state, so first restore the backend to
-	 * its active power state.  If resume fails, retain the instance and its
-	 * backend reference for a later detach retry.
+	 * A bus detach may arrive while the device is suspended. Stop() is
+	 * rejected in that state, so restore the backend before teardown.
 	 */
 	if (instance->suspended) {
-		if (instance->backend->resume == NULL)
-			return (EOPNOTSUPP);
+		if (instance->backend->resume == NULL) {
+			error = EOPNOTSUPP;
+			goto out;
+		}
 		error = instance->backend->resume(instance,
 		    instance->backend_context);
 		if (error != 0)
-			return (error);
+			goto out;
 		instance->suspended = false;
 	}
 
 	if (instance->started) {
-		error = IOWifi7090Stop(instance);
+		if (instance->backend->stop == NULL) {
+			error = EOPNOTSUPP;
+			goto out;
+		}
+		error = instance->backend->stop(instance,
+		    instance->backend_context);
 		if (error != 0)
-			return (error);
+			goto out;
+		instance->started = false;
 	}
 
 	error = instance->backend->detach(instance, instance->backend_context);
 	if (error != 0)
-		return (error);
+		goto out;
 
+	/*
+	 * No backend callback may run after this point. The frontend remains
+	 * responsible for excluding new callers and waiting for existing callers
+	 * before releasing its device softc.
+	 */
 	iowifi7090_backend_release(instance->slot);
+	mtx_unlock(&instance->lock);
+	mtx_destroy(&instance->lock);
 	free(instance, M_IOWIFI7090);
 	return (0);
+
+out:
+	mtx_unlock(&instance->lock);
+	return (error);
 }
 
 int
@@ -404,15 +431,24 @@ IOWifi7090Start(struct IOWifi7090Instance *instance)
 
 	if (instance == NULL)
 		return (EINVAL);
-	if (instance->started)
-		return (EALREADY);
-	if (instance->suspended)
-		return (EBUSY);
-	if (instance->backend->start == NULL)
-		return (EOPNOTSUPP);
+	mtx_lock(&instance->lock);
+	if (instance->started) {
+		error = EALREADY;
+		goto out;
+	}
+	if (instance->suspended) {
+		error = EBUSY;
+		goto out;
+	}
+	if (instance->backend->start == NULL) {
+		error = EOPNOTSUPP;
+		goto out;
+	}
 	error = instance->backend->start(instance, instance->backend_context);
 	if (error == 0)
 		instance->started = true;
+out:
+	mtx_unlock(&instance->lock);
 	return (error);
 }
 
@@ -423,15 +459,24 @@ IOWifi7090Stop(struct IOWifi7090Instance *instance)
 
 	if (instance == NULL)
 		return (EINVAL);
-	if (!instance->started)
-		return (0);
-	if (instance->suspended)
-		return (EBUSY);
-	if (instance->backend->stop == NULL)
-		return (EOPNOTSUPP);
+	mtx_lock(&instance->lock);
+	if (!instance->started) {
+		error = 0;
+		goto out;
+	}
+	if (instance->suspended) {
+		error = EBUSY;
+		goto out;
+	}
+	if (instance->backend->stop == NULL) {
+		error = EOPNOTSUPP;
+		goto out;
+	}
 	error = instance->backend->stop(instance, instance->backend_context);
 	if (error == 0)
 		instance->started = false;
+out:
+	mtx_unlock(&instance->lock);
 	return (error);
 }
 
@@ -442,14 +487,21 @@ IOWifi7090Suspend(struct IOWifi7090Instance *instance)
 
 	if (instance == NULL)
 		return (EINVAL);
-	if (instance->suspended)
-		return (EALREADY);
-	if (instance->backend->suspend == NULL)
-		return (EOPNOTSUPP);
+	mtx_lock(&instance->lock);
+	if (instance->suspended) {
+		error = EALREADY;
+		goto out;
+	}
+	if (instance->backend->suspend == NULL) {
+		error = EOPNOTSUPP;
+		goto out;
+	}
 
 	error = instance->backend->suspend(instance, instance->backend_context);
 	if (error == 0)
 		instance->suspended = true;
+out:
+	mtx_unlock(&instance->lock);
 	return (error);
 }
 
@@ -460,14 +512,21 @@ IOWifi7090Resume(struct IOWifi7090Instance *instance)
 
 	if (instance == NULL)
 		return (EINVAL);
-	if (!instance->suspended)
-		return (EALREADY);
-	if (instance->backend->resume == NULL)
-		return (EOPNOTSUPP);
+	mtx_lock(&instance->lock);
+	if (!instance->suspended) {
+		error = EALREADY;
+		goto out;
+	}
+	if (instance->backend->resume == NULL) {
+		error = EOPNOTSUPP;
+		goto out;
+	}
 
 	error = instance->backend->resume(instance, instance->backend_context);
 	if (error == 0)
 		instance->suspended = false;
+out:
+	mtx_unlock(&instance->lock);
 	return (error);
 }
 
@@ -475,25 +534,38 @@ int
 IOWifi7090Transmit(struct IOWifi7090Instance *instance, const void *frame,
     size_t length)
 {
+	int error;
+
 	if (instance == NULL || frame == NULL || length == 0)
 		return (EINVAL);
+	mtx_lock(&instance->lock);
 	if (!instance->started || instance->suspended)
-		return (ENETDOWN);
-	if (instance->backend->transmit == NULL)
-		return (EOPNOTSUPP);
-	return (instance->backend->transmit(instance, instance->backend_context,
-	    frame, length));
+		error = ENETDOWN;
+	else if (instance->backend->transmit == NULL)
+		error = EOPNOTSUPP;
+	else
+		error = instance->backend->transmit(instance,
+		    instance->backend_context, frame, length);
+	mtx_unlock(&instance->lock);
+	return (error);
 }
 
 int
 IOWifi7090SetChannel(struct IOWifi7090Instance *instance, uint16_t channel)
 {
+	int error;
+
 	if (instance == NULL || channel == 0)
 		return (EINVAL);
+	mtx_lock(&instance->lock);
 	if (instance->suspended)
-		return (EBUSY);
-	if (instance->backend->set_channel == NULL)
-		return (EOPNOTSUPP);
-	return (instance->backend->set_channel(instance,
-	    instance->backend_context, channel));
+		error = EBUSY;
+	else if (instance->backend->set_channel == NULL)
+		error = EOPNOTSUPP;
+	else
+		error = instance->backend->set_channel(instance,
+		    instance->backend_context, channel);
+	mtx_unlock(&instance->lock);
+	return (error);
 }
+
