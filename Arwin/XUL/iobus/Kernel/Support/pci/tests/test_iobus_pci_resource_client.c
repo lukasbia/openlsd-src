@@ -27,6 +27,7 @@ int
 main(void)
 {
     struct IOBusPCIResource resource;
+    struct IOBusPCIResource unopened;
     uint64_t value = 0;
     int failures = 0;
 
@@ -38,6 +39,16 @@ main(void)
     }
     resource.lease_id = 1;
     resource.length = 16;
+
+    IOBusPCIResourceInit(&unopened);
+    failures += expect_error("failed open preserves initialized handle",
+        IOBusPCIResourceOpenFD(&unopened, resource.fd, 0, 0, 0, 0, 0,
+            0, IOBUS_PCI_RESOURCE_READ_ONLY, &value), ENOTTY) != 0;
+    if (unopened.fd != -1 || unopened.lease_id != 0 ||
+        unopened.length != 0) {
+        fprintf(stderr, "failed open corrupted the initialized handle\\n");
+        failures++;
+    }
 
     failures += expect_error("open refuses an active resource handle",
         IOBusPCIResourceOpenFD(&resource, resource.fd, 0, 0, 0, 0, 0,
