@@ -581,7 +581,7 @@ test_reject_writable_socket_directory(void)
     result = microx_service_serve(socket_path, 10, echo_handler, NULL);
     saved = errno;
     if (result == 0 || saved != EACCES) {
-        fprintf(stderr, "service socket-parent check: result=%d errno=%d (expected EACCES)\\n",
+        fprintf(stderr, "service socket-parent check: result=%d errno=%d (expected EACCES)\n",
             result, saved);
         (void)rmdir(directory);
         errno = EPROTO;
@@ -603,7 +603,7 @@ test_reject_writable_socket_directory(void)
     }
     (void)rmdir(directory);
     if (result == 0 || saved != EACCES) {
-        fprintf(stderr, "supervisor socket-parent check: result=%d errno=%d (expected EACCES)\\n",
+        fprintf(stderr, "supervisor socket-parent check: result=%d errno=%d (expected EACCES)\n",
             result, saved);
         errno = EPROTO;
         return -1;
@@ -683,7 +683,7 @@ int main(int argc, char **argv)
     reply_size = sizeof(reply);
     if (microx_call(path, 7, payload, sizeof(payload), reply, &reply_size, 500) < 0 ||
         reply_size != sizeof(payload) || memcmp(reply, payload, sizeof(payload)) != 0) {
-        fprintf(stderr, "service did not recover after a truncated IPC packet\\n");
+        fprintf(stderr, "service did not recover after a truncated IPC packet\n");
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
         return 1;
@@ -710,7 +710,7 @@ int main(int argc, char **argv)
     reply_size = sizeof(reply);
     if (microx_call(path, 7, payload, sizeof(payload), reply, &reply_size, 500) < 0 ||
         reply_size != sizeof(payload) || memcmp(reply, payload, sizeof(payload)) != 0) {
-        fprintf(stderr, "service did not recover after invalid request status\\n");
+        fprintf(stderr, "service did not recover after invalid request status\n");
         kill(child, SIGTERM);
         waitpid(child, NULL, 0);
         return 1;
