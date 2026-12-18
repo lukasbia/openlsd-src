@@ -5090,6 +5090,8 @@ retrylookup:
 		after = MIN(after, VM_INITIAL_PAGEIN);
 		after = MIN(after, allocflags >> VM_ALLOC_COUNT_SHIFT);
 		after = MAX(after, 1);
+		if ((vm_pindex_t)after > (vm_pindex_t)-1 - pindex)
+			after = (int)((vm_pindex_t)-1 - pindex);
 		ma[0] = m;
 		pctrie_iter_reset(pages);
 		for (i = 1; i < after; i++) {
@@ -5318,6 +5320,12 @@ vm_page_grab_pages(vm_object_t object, vm_pindex_t pindex, int allocflags,
 	    ("vm_page_grap_pages: VM_ALLOC_COUNT() is not allowed"));
 	KASSERT(count > 0,
 	    ("vm_page_grab_pages: invalid page count %d", count));
+	if (count <= 0)
+		return (0);
+	if ((vm_pindex_t)count > (vm_pindex_t)-1 - pindex)
+		count = (int)((vm_pindex_t)-1 - pindex);
+	if (count == 0)
+		return (0);
 	vm_page_grab_check(allocflags);
 
 	pflags = vm_page_grab_pflags(allocflags);
@@ -5379,6 +5387,12 @@ vm_page_grab_pages_unlocked(vm_object_t object, vm_pindex_t pindex,
 
 	KASSERT(count > 0,
 	    ("vm_page_grab_pages_unlocked: invalid page count %d", count));
+	if (count <= 0)
+		return (0);
+	if ((vm_pindex_t)count > (vm_pindex_t)-1 - pindex)
+		count = (int)((vm_pindex_t)-1 - pindex);
+	if (count == 0)
+		return (0);
 	vm_page_grab_check(allocflags);
 
 	/*
