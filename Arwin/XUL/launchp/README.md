@@ -37,6 +37,22 @@ The configuration file must be root-owned and not group/world writable. The
 service is disabled by default. An unset or invalid executable fails without
 preventing the rest of the boot sequence from completing.
 
+## Install and enable
+
+After building and installing the OpenLSD rc files, create the protected
+configuration file and set the required account and interface executable:
+
+```sh
+install -o root -g wheel -m 600 /usr/local/etc/launchp.conf.sample /usr/local/etc/launchp.conf
+# Edit launchp_user, launchp_command, and any required session environment.
+sysrc launchp_enable=YES
+service launchp start
+service launchp status
+```
+
+Use `service launchp stop` to stop the supervised interface. The service can
+still be stopped and queried if its configuration later becomes invalid.
+
 ## Scope and integration
 
 Project-owned launchp files live in this directory. The rc service and launcher
