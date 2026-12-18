@@ -287,12 +287,14 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 	iommu_dev = OF_device_from_xref(parent);
 	if (iommu_dev == NULL) {
 		device_printf(dev, "%s can't get iommu device.\n", __func__);
+		free(cells, M_OFWPROP);
 		return (NULL);
 	}
 
 	iommu = iommu_lookup(iommu_dev);
 	if (iommu == NULL) {
 		device_printf(dev, "%s can't lookup iommu.\n", __func__);
+		free(cells, M_OFWPROP);
 		return (NULL);
 	}
 
@@ -301,6 +303,7 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 	iodom = iommu_domain_alloc(iommu);
 	if (iodom == NULL) {
 		device_printf(dev, "%s can't allocate domain.\n", __func__);
+		free(cells, M_OFWPROP);
 		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
 	}
@@ -308,6 +311,7 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 	ioctx = iommu_ctx_alloc(dev, iodom, false);
 	if (ioctx == NULL) {
 		iommu_domain_free(iodom);
+		free(cells, M_OFWPROP);
 		sx_xunlock(&iommu_ctx_sx);
 		return (NULL);
 	}
@@ -315,6 +319,7 @@ iommu_get_ctx_ofw(device_t dev, int channel)
 	ioctx->domain = iodom;
 
 	error = IOMMU_OFW_MD_DATA(iommu->dev, ioctx, cells, ncells);
+	free(cells, M_OFWPROP);
 	if (error) {
 		device_printf(dev, "%s can't set MD data\n", __func__);
 		goto fail;
