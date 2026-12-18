@@ -54,11 +54,15 @@ open_executable(int bundle_fd, const char *path)
                 O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
             if (child < 0)
                 goto fail;
-            if (fstat(child, &st) < 0 ||
-                (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
-                int saved = errno != 0 ? errno : EPERM;
+            if (fstat(child, &st) < 0) {
+                int saved = errno;
                 close(child);
                 errno = saved;
+                goto fail;
+            }
+            if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+                close(child);
+                errno = EPERM;
                 goto fail;
             }
             close(dirfd);
@@ -67,14 +71,19 @@ open_executable(int bundle_fd, const char *path)
             fd = openat(dirfd, part, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
             if (fd < 0)
                 goto fail;
-            if (fstat(fd, &st) < 0 ||
-                !S_ISREG(st.st_mode) ||
-                (st.st_mode & (S_IWGRP | S_IWOTH | S_ISUID | S_ISGID)) != 0 ||
-                (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
-                int saved = errno != 0 ? errno : EPERM;
+            if (fstat(fd, &st) < 0) {
+                int saved = errno;
                 close(fd);
                 fd = -1;
                 errno = saved;
+                goto fail;
+            }
+            if (!S_ISREG(st.st_mode) ||
+                (st.st_mode & (S_IWGRP | S_IWOTH | S_ISUID | S_ISGID)) != 0 ||
+                (st.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0) {
+                close(fd);
+                fd = -1;
+                errno = EPERM;
                 goto fail;
             }
         }
