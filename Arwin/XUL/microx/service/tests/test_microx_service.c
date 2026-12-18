@@ -693,7 +693,7 @@ int main(int argc, char **argv)
         }
     }
     if (geteuid() == 0) {
-        char marker[128], group_count[16] = {0};
+        char marker[128], socket_path[128], group_count[16] = {0};
         char *group_argv[4];
         struct microx_service_spec group_spec;
         pid_t probe, group_supervisor;
@@ -716,14 +716,17 @@ int main(int argc, char **argv)
         if (WIFEXITED(probe_status) && WEXITSTATUS(probe_status) == 0) {
             (void)snprintf(marker, sizeof(marker),
                 "/tmp/microx-groups-%ld.txt", (long)getpid());
+            (void)snprintf(socket_path, sizeof(socket_path),
+                "/tmp/microx-groups-%ld.sock", (long)getpid());
             (void)unlink(marker);
+            (void)unlink(socket_path);
             group_argv[0] = argv[0];
             group_argv[1] = "--report-groups";
             group_argv[2] = marker;
             group_argv[3] = NULL;
             memset(&group_spec, 0, sizeof(group_spec));
             group_spec.name = "supplementary-groups";
-            group_spec.socket_path = "/tmp/microx-groups-test.sock";
+            group_spec.socket_path = socket_path;
             group_spec.program = argv[0];
             group_spec.argv = group_argv;
             group_spec.endpoint = 91;
