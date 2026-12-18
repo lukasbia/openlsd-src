@@ -13,7 +13,7 @@ test: test_pci_driver_exec_args test_iobus_pci_resource_client
 test_pci_driver_exec_args: iobus_pci_driver_exec
 	sh tests/test_pci_driver_exec_args.sh ./iobus_pci_driver_exec
 
-test_iobus_pci_resource_client: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c iobus_pci_resource_client.o
+test_iobus_pci_resource_client: ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c ../../iobus/Kernel/IOBusPCIResourceClient.h iobus_pci_resource_client.o
 	$(CC) $(CFLAGS) -I../../iobus/Kernel -I../../sys ../../iobus/Kernel/Support/pci/tests/test_iobus_pci_resource_client.c iobus_pci_resource_client.o -o $@
 
 	./test_iobus_pci_resource_client
