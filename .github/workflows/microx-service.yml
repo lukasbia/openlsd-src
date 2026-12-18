@@ -102,16 +102,16 @@ jobs:
             chmod 600 /usr/local/etc/launchp.conf
             printf '%s\n' 'launchp_enable="NO"' >> /etc/rc.conf
             rm -f /tmp/launchp-test-marker /var/run/launchp.pid
-            sh /etc/rc.d/launchp start
+            timeout 15 sh /etc/rc.d/launchp start
             sleep 1
             test ! -e /var/run/launchp.pid
             test ! -e /tmp/launchp-test-marker
-            sh /etc/rc.d/launchp onestart
+            timeout 15 sh /etc/rc.d/launchp onestart
             i=0
             while [ ! -f /tmp/launchp-test-marker ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
             test -f /tmp/launchp-test-marker
             test "$(cat /tmp/launchp-test-marker)" = "$(id -u launchptest)"
-            sh /etc/rc.d/launchp onestop
+            timeout -k 5 20 sh /etc/rc.d/launchp onestop
             i=0
             while [ -e /tmp/launchp-test-marker ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
             test ! -e /tmp/launchp-test-marker
