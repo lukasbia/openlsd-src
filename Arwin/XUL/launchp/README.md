@@ -22,11 +22,11 @@ Copy `/usr/local/etc/launchp.conf.sample` to
 - `launchp_user` to an existing non-root account
 - `launchp_command` to the absolute path of the installed interface
 - `launchp_args` optionally to whitespace-delimited arguments
-- `launchp_environmentironment` optionally to environment assignments for the display session
+- `launchp_environment` optionally to environment assignments for the display session
 
 For graphical sessions, configure the display server's required variables (for
 example `DISPLAY` and `XAUTHORITY` for X11, or `XDG_RUNTIME_DIR` and
-`WAYLAND_DISPLAY` for Wayland). The rc service passes `launchp_environmentironment` to the launcher. The launcher validates
+`WAYLAND_DISPLAY` for Wayland). The rc service passes `launchp_environment` to the launcher. The launcher validates
 whitespace-delimited `NAME=VALUE` assignments, rejects reserved internal names,
 and exports the values immediately before executing the interface. Values
 cannot contain whitespace; shell expressions are never evaluated.
