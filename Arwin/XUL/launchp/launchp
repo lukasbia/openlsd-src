@@ -10,6 +10,45 @@ usage()
 	echo "usage: launchp start" >&2
 }
 
+apply_environment()
+{
+	[ -n "${launchp_env:-}" ] || return 0
+	_old_ifs=$IFS
+	case $- in
+	*f*) _old_noglob=yes ;;
+	*) _old_noglob=no; set -f ;;
+	esac
+	IFS=' 	
+'
+	_status=0
+	for _assignment in $launchp_env; do
+		case $_assignment in
+		*=*) ;;
+		*)
+			echo "launchp: invalid environment assignment" >&2
+			_status=1
+			break
+			;;
+		esac
+		_name=${_assignment%%=*}
+		case $_name in
+		''|[0-9]*|*[!A-Za-z0-9_]*|launchp_*|PATH|IFS|ENV|BASH_ENV)
+			echo "launchp: invalid or reserved environment variable: $_name" >&2
+			_status=1
+			break
+			;;
+		esac
+		export "$_assignment" || {
+			echo "launchp: cannot export environment assignment" >&2
+			_status=1
+			break
+		}
+	done
+	IFS=$_old_ifs
+	[ "$_old_noglob" = yes ] || set +f
+	return "$_status"
+}
+
 if [ "$#" -ne 1 ] || [ "$1" != "start" ]; then
 	usage
 	exit 64
@@ -32,6 +71,8 @@ if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
 	echo "launchp: interface executable is missing or not executable: $launchp_command" >&2
 	exit 78
 fi
+
+apply_environment || exit 78
 
 # Arguments are deliberately whitespace-delimited; never evaluate shell code.
 set -f
