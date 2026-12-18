@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <stdint.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -143,7 +144,15 @@ launchp_bsd_exec(int bundle_fd, const char *relative_path,
         return -1;
     }
     if (pid == 0) {
+        sigset_t empty_mask;
+
         close(pipefd[0]);
+        sigemptyset(&empty_mask);
+        if (sigprocmask(SIG_SETMASK, &empty_mask, NULL) < 0) {
+            child_error = errno;
+            (void)write(pipefd[1], &child_error, sizeof(child_error));
+            _exit(127);
+        }
         (void)setsid();
         child_argv[0] = (char *)app_id;
         child_argv[1] = NULL;
