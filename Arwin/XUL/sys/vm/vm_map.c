@@ -1751,6 +1751,9 @@ vm_map_insert1(vm_map_t map, vm_object_t object, vm_ooffset_t offset,
 		 * account for it.  object may be NULL.
 		 */
 		object = prev_entry->object.vm_object;
+		if (prev_entry->offset > (vm_ooffset_t)-1 -
+		    (prev_entry->end - prev_entry->start))
+			return (KERN_INVALID_ARGUMENT);
 		offset = prev_entry->offset +
 		    (prev_entry->end - prev_entry->start);
 		vm_object_reference(object);
