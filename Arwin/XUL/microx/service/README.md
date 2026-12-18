@@ -122,8 +122,11 @@ effective user or are writable by group/other. All service records are loaded
 and validated before the supervisor starts any child.
 
 Each service's socket parent directory must already exist and be writable by
-the service UID/GID. Create a private directory for each service and set its
-ownership before enabling it. Every component of the socket parent path is opened without following symlinks and checked for unsafe group/world write permissions, except for root-owned sticky directories such as `/tmp`. The service verifies the bound socket owner and records its inode; shutdown removes only that exact socket, and a failed `bind()` never unlinks an existing path. The socket itself is created with mode 0600.
+the service UID/GID. The supervisor rejects a non-sticky private directory
+unless its owner/group match the service credentials and owner write/search
+permissions are present. Create a private directory for each service and set
+its ownership before enabling it. Root-owned sticky directories such as `/tmp`
+are permitted for test and temporary endpoints. Every component of the socket parent path is opened without following symlinks and checked for unsafe group/world write permissions, except for root-owned sticky directories such as `/tmp`. The service verifies the bound socket owner and records its inode; shutdown removes only that exact socket, and a failed `bind()` never unlinks an existing path. The socket itself is created with mode 0600.
 
 To enable the boot-time rc service, install the supervisor and rc script,
 copy `/etc/microx/services.conf.example` to `/etc/microx/services.conf`, edit
