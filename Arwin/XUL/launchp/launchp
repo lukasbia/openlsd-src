@@ -114,6 +114,10 @@ if [ "$__launchp_stop_requested" -eq 1 ]; then
 fi
 wait "$__launchp_child"
 __launchp_status=$?
+if [ "$__launchp_stop_requested" -eq 1 ]; then
+	wait "$__launchp_child" 2>/dev/null || :
+	__launchp_status=0
+fi
 trap - INT TERM
 unset __launchp_child __launchp_stop_requested __launchp_exec_command
 exit "$__launchp_status"
