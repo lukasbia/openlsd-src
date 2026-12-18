@@ -15,6 +15,7 @@ validation before they can be treated as a supported OpenLSD system.
 | --- | --- | --- |
 | [microx/](microx/README.md) | Selected kernel services: scheduling, process/thread facilities, VM, and IPC | Curated source grouping; not a drop-in Mach implementation |
 | [iobus/](iobus/README.md) | Device/driver infrastructure and I/O Bus interface scaffolding | Partial organization and declarations; integration remains |
+| [launchp/](launchp/README.md) | User-interface launch service and rc integration | Configurable launcher; requires an installed interface executable |
 
 ## Upstream source map
 

@@ -1,0 +1,136 @@
+#!/bin/sh
+#
+# PROVIDE: launchp
+# REQUIRE: LOGIN
+# KEYWORD: shutdown
+#
+# Start the configured OpenLSD interface after base services are ready.
+# The interface is always run as a configured non-root account.
+
+. /etc/rc.subr
+
+name="launchp"
+rcvar="launchp_enable"
+
+load_rc_config "$name"
+
+# rc.subr treats ${name}_env as shell syntax; launchp uses validated literal values instead.
+unset launchp_env
+
+: ${launchp_enable:="NO"}
+: ${launchp_config:="/usr/local/etc/launchp.conf"}
+
+command="/usr/sbin/daemon"
+pidfile="/var/run/launchp.pid"
+
+launchp_load_config()
+{
+	case $launchp_config in
+	/*) ;;
+	*)
+		echo "launchp: configuration path must be absolute" >&2
+		return 78
+		;;
+	esac
+
+	if [ -f "$launchp_config" ]; then
+		_config_owner=$(stat -f '%u' "$launchp_config" 2>/dev/null) || {
+			echo "launchp: cannot inspect configuration owner" >&2
+			return 78
+		}
+		_config_mode=$(stat -f '%#p' "$launchp_config" 2>/dev/null) || {
+			echo "launchp: cannot inspect configuration permissions" >&2
+			return 78
+		}
+		case $_config_mode in
+		''|*[!0-7]*)
+			echo "launchp: invalid configuration mode" >&2
+			return 78
+			;;
+		esac
+		case $_config_owner in
+		0) ;;
+		*)
+			echo "launchp: configuration must be owned by root" >&2
+			return 78
+			;;
+		esac
+		if [ $(((0$_config_mode) & 022)) -ne 0 ]; then
+			echo "launchp: configuration must not be group/world writable" >&2
+			return 78
+		fi
+		__launchp_rc_enable=$launchp_enable
+		. "$launchp_config"
+		launchp_enable=$__launchp_rc_enable
+		unset __launchp_rc_enable
+	fi
+
+	: ${launchp_user:=""}
+	: ${launchp_command:=""}
+	: ${launchp_args:=""}
+	: ${launchp_environment:=""}
+
+	# Keep rc.subr's special environment hook disabled; launchp validates its own values.
+	unset launchp_env
+
+	command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
+	export launchp_command launchp_args launchp_environment
+	return 0
+}
+
+# Never let a broken or missing config prevent an already-running service
+# from being stopped or its pidfile from being inspected.
+case ${1:-} in
+*stop|*status|poll|rcvar|enabled|describe)
+	;;
+*)
+	launchp_load_config || exit $?
+	;;
+esac
+
+launchp_prestart()
+{
+	if [ -z "$launchp_user" ]; then
+		echo "launchp: set launchp_user to an existing non-root account" >&2
+		return 1
+	fi
+	case $launchp_user in
+	[!A-Za-z_]*|*[!A-Za-z0-9._-]*)
+		echo "launchp: invalid account name" >&2
+		return 1
+		;;
+	esac
+	case $launchp_user in
+	*[!0-9]*) ;;
+	*)
+		echo "launchp: account must be specified by login name, not numeric UID" >&2
+		return 1
+		;;
+	esac
+	launchp_uid=$(id -u "$launchp_user" 2>/dev/null) || {
+		echo "launchp: unknown account: $launchp_user" >&2
+		return 1
+	}
+	case $launchp_uid in
+	''|*[!0-9]*|0)
+		echo "launchp: interface account must have a non-zero numeric UID" >&2
+		return 1
+		;;
+	esac
+	case $launchp_command in
+	/*) ;;
+	*)
+		echo "launchp: set launchp_command to an absolute executable path" >&2
+		return 1
+		;;
+	esac
+	if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
+		echo "launchp: interface executable is unavailable: $launchp_command" >&2
+		return 1
+	fi
+	return 0
+}
+
+start_precmd="launchp_prestart"
+
+run_rc_command "$1"

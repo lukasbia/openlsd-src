@@ -1,0 +1,95 @@
+#!/bin/sh
+#
+# OpenLSD launchp: execute the configured interface as an unprivileged user.
+
+PATH=/bin:/usr/bin:/sbin:/usr/sbin
+export PATH
+
+usage()
+{
+	echo "usage: launchp start" >&2
+}
+
+apply_environment()
+{
+	[ -n "${launchp_environment:-}" ] || return 0
+	__launchp_ifs=$IFS
+	case $- in
+	*f*) __launchp_noglob=yes ;;
+	*) __launchp_noglob=no; set -f ;;
+	esac
+	IFS=$(printf ' \t\n.')
+	IFS=${IFS%.}
+	__launchp_status=0
+	for __launchp_assignment in $launchp_environment; do
+		case $__launchp_assignment in
+		*=*) ;;
+		*)
+			echo "launchp: invalid environment assignment" >&2
+			__launchp_status=1
+			break
+			;;
+		esac
+		__launchp_name=${__launchp_assignment%%=*}
+		case $__launchp_name in
+		''|[0-9]*|*[!A-Za-z0-9_]*|launchp_*|__launchp_*|PATH|IFS|ENV|BASH_ENV|HOME|USER|LOGNAME|SHELL|UID|EUID|PPID)
+			echo "launchp: invalid or reserved environment variable: $__launchp_name" >&2
+			__launchp_status=1
+			break
+			;;
+		esac
+		export "$__launchp_assignment" || {
+			echo "launchp: cannot export environment assignment" >&2
+			__launchp_status=1
+			break
+		}
+	done
+	IFS=$__launchp_ifs
+	[ "$__launchp_noglob" = yes ] || set +f
+	return "$__launchp_status"
+}
+
+if [ "$#" -ne 1 ] || [ "$1" != "start" ]; then
+	usage
+	exit 64
+fi
+
+if [ "$(id -u)" -eq 0 ]; then
+	echo "launchp: refusing to start the interface as root" >&2
+	exit 77
+fi
+
+case ${launchp_command:-} in
+/*) ;;
+*)
+	echo "launchp: launchp_command must be an absolute path" >&2
+	exit 78
+;;
+esac
+
+if [ ! -f "$launchp_command" ] || [ ! -x "$launchp_command" ]; then
+	echo "launchp: interface executable is missing or not executable: $launchp_command" >&2
+	exit 78
+fi
+
+apply_environment || exit 78
+
+# Arguments are deliberately whitespace-delimited; never evaluate shell code.
+set -f
+unset __launchp_exec_command
+__launchp_exec_command=$launchp_command
+if [ -n "${launchp_args:-}" ]; then
+	__launchp_ifs=$IFS
+	IFS=$(printf ' \t\n.')
+	IFS=${IFS%.}
+	set -- $launchp_args
+	IFS=$__launchp_ifs
+else
+	set --
+fi
+
+# Do not leak launcher configuration or temporary state into the interface.
+unset launchp_environment launchp_command launchp_args launchp_env
+unset __launchp_ifs __launchp_noglob __launchp_status
+unset __launchp_assignment __launchp_name
+exec "$__launchp_exec_command" "$@"
