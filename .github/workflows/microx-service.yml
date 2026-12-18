@@ -85,6 +85,7 @@ jobs:
           run: |
             gmake -C Arwin/XUL/microx/service clean all
             gmake -C Arwin/XUL/microx/service test
-            gmake -C Arwin/XUL/launchp clean test
+            gmake -C Arwin/XUL/launchp clean all
+            su -m -s /bin/sh nobody -c 'sh Arwin/XUL/launchp/tests/test_launchp.sh'
             make -m "$PWD/Arwin/XUL/share/mk" -C Arwin/XUL/usr.sbin/launchp SRCTOP="$PWD/Arwin/XUL" clean all
             make -m "$PWD/Arwin/XUL/share/mk" -C Arwin/XUL/usr.bin/launchpctl SRCTOP="$PWD/Arwin/XUL" clean all
