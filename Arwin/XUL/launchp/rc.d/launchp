@@ -17,55 +17,70 @@ load_rc_config "$name"
 : ${launchp_enable:="NO"}
 : ${launchp_config:="/usr/local/etc/launchp.conf"}
 
-case $launchp_config in
-/*) ;;
-*)
-	echo "launchp: configuration path must be absolute" >&2
-	exit 78
-	;;
-esac
-
-if [ -f "$launchp_config" ]; then
-	_config_owner=$(stat -f '%u' "$launchp_config" 2>/dev/null) || {
-		echo "launchp: cannot inspect configuration owner" >&2
-		exit 78
-	}
-	_config_mode=$(stat -f '%#p' "$launchp_config" 2>/dev/null) || {
-		echo "launchp: cannot inspect configuration permissions" >&2
-		exit 78
-	}
-	case $_config_mode in
-	''|*[!0-7]*)
-		echo "launchp: invalid configuration mode" >&2
-		exit 78
-		;;
-	esac
-	case $_config_owner in
-	0) ;;
-	*)
-		echo "launchp: configuration must be owned by root" >&2
-		exit 78
-		;;
-	esac
-	if [ $(((0$_config_mode) & 022)) -ne 0 ]; then
-		echo "launchp: configuration must not be group/world writable" >&2
-		exit 78
-	fi
-	. "$launchp_config"
-fi
-
-: ${launchp_user:=""}
-: ${launchp_command:=""}
-: ${launchp_args:=""}
-: ${launchp_environment:=""}
-
-# Keep rc.subr's special environment hook disabled; launchp validates its own values.
-unset launchp_env
-
 command="/usr/sbin/daemon"
 pidfile="/var/run/launchp.pid"
-command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
-export launchp_command launchp_args launchp_environment
+
+launchp_load_config()
+{
+	case $launchp_config in
+	/*) ;;
+	*)
+		echo "launchp: configuration path must be absolute" >&2
+		return 78
+		;;
+	esac
+
+	if [ -f "$launchp_config" ]; then
+		_config_owner=$(stat -f '%u' "$launchp_config" 2>/dev/null) || {
+			echo "launchp: cannot inspect configuration owner" >&2
+			return 78
+		}
+		_config_mode=$(stat -f '%#p' "$launchp_config" 2>/dev/null) || {
+			echo "launchp: cannot inspect configuration permissions" >&2
+			return 78
+		}
+		case $_config_mode in
+		''|*[!0-7]*)
+			echo "launchp: invalid configuration mode" >&2
+			return 78
+			;;
+		esac
+		case $_config_owner in
+		0) ;;
+		*)
+			echo "launchp: configuration must be owned by root" >&2
+			return 78
+			;;
+		esac
+		if [ $(((0$_config_mode) & 022)) -ne 0 ]; then
+			echo "launchp: configuration must not be group/world writable" >&2
+			return 78
+		fi
+		. "$launchp_config"
+	fi
+
+	: ${launchp_user:=""}
+	: ${launchp_command:=""}
+	: ${launchp_args:=""}
+	: ${launchp_environment:=""}
+
+	# Keep rc.subr's special environment hook disabled; launchp validates its own values.
+	unset launchp_env
+
+	command_args="-P $pidfile -u $launchp_user -S -T launchp -r -R 5 -C 10 /usr/local/sbin/launchp start"
+	export launchp_command launchp_args launchp_environment
+	return 0
+}
+
+# Never let a broken or missing config prevent an already-running service
+# from being stopped or its pidfile from being inspected.
+case ${1:-} in
+stop|status|poll|rcvar|enabled|describe)
+	;;
+*)
+	launchp_load_config || exit $?
+	;;
+esac
 
 launchp_prestart()
 {
