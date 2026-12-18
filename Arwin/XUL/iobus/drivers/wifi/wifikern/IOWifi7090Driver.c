@@ -388,7 +388,10 @@ IOWifi7090Detach(struct IOWifi7090Instance *instance)
 			return (error);
 	}
 
-	instance->backend->detach(instance, instance->backend_context);
+	error = instance->backend->detach(instance, instance->backend_context);
+	if (error != 0)
+		return (error);
+
 	iowifi7090_backend_release(instance->slot);
 	free(instance, M_IOWIFI7090);
 	return (0);
