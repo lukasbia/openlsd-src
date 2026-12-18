@@ -1552,6 +1552,23 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 		*addrp = 0;
 		return (EINVAL);
 	}
+	*addrp = 0;
+	if ((strat != M_BESTFIT && strat != M_FIRSTFIT &&
+	    strat != M_NEXTFIT) ||
+	    (flags & (M_NOWAIT|M_WAITOK)) == (M_NOWAIT|M_WAITOK) ||
+	    (align & vm->vm_quantum_mask) != 0 ||
+	    (align & (align - 1)) != 0 ||
+	    (phase & vm->vm_quantum_mask) != 0 ||
+	    (nocross & vm->vm_quantum_mask) != 0 ||
+	    (nocross & (nocross - 1)) != 0 ||
+	    (align == 0 ? phase != 0 : phase >= align) ||
+	    (nocross != 0 && nocross < size) || minaddr > maxaddr ||
+	    phase > (vmem_size_t)-1 - (size - 1) ||
+	    (nocross != 0 &&
+	    VMEM_CROSS_P(phase, phase + size - 1, nocross)) ||
+	    (strat == M_NEXTFIT &&
+	    (minaddr != VMEM_ADDR_MIN || maxaddr != VMEM_ADDR_MAX)))
+		return (EINVAL);
 	MPASS(size0 > 0);
 	MPASS(size > 0);
 	MPASS(strat == M_BESTFIT || strat == M_FIRSTFIT || strat == M_NEXTFIT);
@@ -1572,7 +1589,6 @@ vmem_xalloc(vmem_t *vm, const vmem_size_t size0, vmem_size_t align,
 
 	if (align == 0)
 		align = vm->vm_quantum_mask + 1;
-	*addrp = 0;
 
 	/*
 	 * Next-fit allocations don't use the freelists.
