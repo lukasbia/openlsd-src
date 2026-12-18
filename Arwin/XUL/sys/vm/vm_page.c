@@ -3249,6 +3249,10 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 
 	ret = ENOMEM;
 
+	if ((u_long)(NRUNS + desired_runs) >
+	    (u_long)-1 / sizeof(*m_runs))
+		return (EINVAL);
+
 	/*
 	 * If the caller wants to reclaim multiple runs, try to allocate
 	 * space to store the runs.  If that fails, fall back to the old
@@ -3266,9 +3270,6 @@ vm_page_reclaim_contig_domain_ext(int domain, int req, u_long npages,
 	} else {
 		nruns = NRUNS + desired_runs - 1;
 	}
-	if ((u_long)(NRUNS + desired_runs) >
-	    (u_long)-1 / sizeof(*m_runs))
-		return (EINVAL);
 	if ((u_long)desired_runs > (u_long)INT_MAX / npages)
 		min_reclaim = INT_MAX;
 	else
