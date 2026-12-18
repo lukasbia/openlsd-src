@@ -93,7 +93,7 @@ jobs:
             EOF
             chmod 555 /tmp/launchp-test-target
             cat > /usr/local/etc/launchp.conf <<'EOF'
-            launchp_user=launchptest
+            launchp_session_user=launchptest
             launchp_command=/tmp/launchp-test-target
             launchp_args=""
             launchp_environment="MARKER=/tmp/launchp-test-marker"
