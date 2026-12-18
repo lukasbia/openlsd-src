@@ -234,6 +234,70 @@ fail:
     (void)kill(supervisor, SIGTERM); (void)waitpid(supervisor, NULL, 0); return -1;
 }
 static int
+test_exec_failure_isolation(const char *self)
+{
+    char failed_path[100], stable_path[100];
+    char *stable_argv[4];
+    struct microx_service_spec specs[2];
+    pid_t supervisor;
+    int status;
+
+    (void)snprintf(failed_path, sizeof(failed_path),
+        "/tmp/microx-exec-failed-%ld.sock", (long)getpid());
+    (void)snprintf(stable_path, sizeof(stable_path),
+        "/tmp/microx-exec-stable-%ld.sock", (long)getpid());
+    (void)unlink(failed_path);
+    (void)unlink(stable_path);
+
+    stable_argv[0] = (char *)self;
+    stable_argv[1] = "--serve-echo";
+    stable_argv[2] = stable_path;
+    stable_argv[3] = "93";
+    memset(specs, 0, sizeof(specs));
+    specs[0].name = "missing-executable";
+    specs[0].socket_path = failed_path;
+    specs[0].program = "/microx-test-executable-does-not-exist";
+    specs[0].endpoint = 92;
+    specs[0].max_restarts = 5;
+    specs[1].name = "healthy-peer";
+    specs[1].socket_path = stable_path;
+    specs[1].program = self;
+    specs[1].argv = stable_argv;
+    specs[1].endpoint = 93;
+
+    supervisor = fork();
+    if (supervisor < 0)
+        return -1;
+    if (supervisor == 0)
+        _exit(microx_supervisor_run(specs, 2) == 0 ? 0 : 1);
+
+    if (wait_reply(stable_path, 93, "exec-failure", 12,
+        "exec-failure", 12) < 0 ||
+        access(failed_path, F_OK) == 0 ||
+        waitpid(supervisor, &status, WNOHANG) != 0) {
+        int saved = errno ? errno : ECHILD;
+
+        (void)kill(supervisor, SIGTERM);
+        (void)waitpid(supervisor, NULL, 0);
+        (void)unlink(failed_path);
+        (void)unlink(stable_path);
+        errno = saved;
+        return -1;
+    }
+    (void)kill(supervisor, SIGTERM);
+    if (waitpid(supervisor, &status, 0) < 0 ||
+        !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        (void)unlink(failed_path);
+        (void)unlink(stable_path);
+        errno = ECHILD;
+        return -1;
+    }
+    (void)unlink(failed_path);
+    (void)unlink(stable_path);
+    return 0;
+}
+
+static int
 test_reject_truncated_packet(const char *path)
 {
     struct sockaddr_un sun;
@@ -776,6 +840,7 @@ int main(int argc, char **argv)
             }
         }
     }
+    if (test_exec_failure_isolation(argv[0]) < 0) { perror("service exec failure isolation"); return 1; }
     if (test_service_crash_isolation(argv[0]) < 0) { perror("service crash isolation"); return 1; }
     puts("microx IPC transport and supervisor crash-isolation tests passed");
     return 0;
