@@ -740,8 +740,13 @@ int main(int argc, char **argv)
                 perror("fork group supervisor");
                 return 1;
             }
-            if (group_supervisor == 0)
+            if (group_supervisor == 0) {
+                gid_t inherited_group = 0;
+
+                if (setgroups(1, &inherited_group) < 0)
+                    _exit(2);
                 _exit(microx_supervisor_run(&group_spec, 1) < 0 ? 0 : 1);
+            }
             if (waitpid(group_supervisor, &group_status, 0) < 0 ||
                 !WIFEXITED(group_status) || WEXITSTATUS(group_status) != 0) {
                 fprintf(stderr, "group-reset supervisor test failed\n");
