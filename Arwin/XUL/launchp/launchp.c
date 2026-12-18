@@ -242,6 +242,10 @@ main(int argc, char **argv)
         fprintf(stderr, "%s: absolute socket and disk application paths required\n", argv[0]);
         return 2;
     }
+    if (geteuid() == 0) {
+        fprintf(stderr, "%s: refusing to run as root\\n", argv[0]);
+        return 1;
+    }
     memset(&child_action, 0, sizeof(child_action));
     child_action.sa_handler = reap_children;
     child_action.sa_flags = SA_RESTART | SA_NOCLDSTOP;
